@@ -1,59 +1,45 @@
-# 🐟 Da Água à Sua Mesa — Selo Digital de Procedência do Pescado
+# Da Água à Sua Mesa — Selo Digital de Procedência do Pescado
 
-> **Projeto desenvolvido pela Equipe Santa Cruz (Niterói-RJ) para o Inova Hack Rio**  
-> *Rastreabilidade acessível, monitoramento ambiental e conexão comercial direta para pescadores artesanais e maricultores.*
+MVP de rastreabilidade e venda direta desenvolvido pela **Equipe Santa Cruz** (Niterói-RJ) para o **Inova Hack Rio**. Aplicação React + TypeScript, mobile-first e offline-first, sem backend: os registros de lotes ficam no `localStorage` do navegador.
 
----
+## Executar localmente
 
-## 📌 O Problema
+Requer Node.js 20 ou superior.
 
-Ajudamos **pescadores artesanais e pequenos produtores de pescado** que sofrem com a **desvalorização de seus produtos e a dificuldade de comprovar sua origem** a conquistar **mercados mais rentáveis, reduzir perdas e aumentar sua renda**, sem **depender excessivamente de atravessadores ou enfrentar burocracias complexas**.
+```bash
+npm install
+npm run dev -- --host
+```
 
-Em Niterói-RJ, produtores das colônias **Z-7 (Itaipu/Região Oceânica)** e **Z-8 (Jurujuba/Baía de Guanabara)** desembarcam pescado fresco diariamente com infraestrutura limitada de conservação. Sem comprovação formal de origem e sanidade, vendem a carga rapidamente na areia ou no píer por preços baixos, ficando excluídos do mercado B2B formal (restaurantes, hotéis e peixarias especializadas).
+Abra no próprio computador o endereço mostrado pelo Vite. Para apresentar em um celular conectado à mesma rede Wi-Fi:
 
----
+1. Descubra o IPv4 do computador (por exemplo, no Windows: `ipconfig`).
+2. No celular, abra `http://IP-DO-COMPUTADOR:5173` (por exemplo, `http://192.168.1.25:5173`).
+3. Se necessário, permita o acesso do Node.js à rede privada no Firewall do Windows.
 
-## 💡 A Solução
+## Funcionalidades
 
-O **Da Água à Sua Mesa** funciona como um **passaporte digital do pescado artesanal**, composto por quatro módulos integrados:
+- Vitrine filtrável dos quatro lotes simulados de Niterói.
+- Cadastro em etapas com geolocalização e coordenadas locais de fallback.
+- Página de selo com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
+- Solicitação demonstrativa de contato B2B e persistência de reserva.
+- Painel de impacto e pesquisa piloto (n = 6); indicadores de água apresentados como ilustrativos.
+- Manifesto, ícone e service worker para instalação e cache básico do app shell.
+- Rotas com `HashRouter`, compatíveis com hospedagem estática.
 
-1. **Registro Rápido no Desembarque (PWA Mobile-First):** Interface simples em poucos cliques para registrar espécie, peso, colônia, temperatura de conservação e geolocalização GPS — com persistência local para operação mesmo com internet instável.
-2. **Selo Digital Verificável (QR Code):** Geração instantânea de etiqueta rastreável contendo origem georreferenciada, horário da captura/cultivo, condições ambientais da água e hash de integridade.
-3. **Vitrine B2B Direta:** Canal comercial que conecta colônias e associações diretamente a restaurantes, hotéis e peixarias, eliminando intermediários e aumentando a margem líquida do produtor.
-4. **Painel de Inteligência & Validação:** Indicadores de impacto econômico, monitoramento sanitário e dados da pesquisa primária de mercado.
+Os dados da pesquisa e do monitoramento ambiental são informados como demonstrativos; não substituem laudos oficiais ou uma integração com INEA/MAPA. O QR Code leva um snapshot do lote para permitir verificar o registro em outro aparelho sem backend. Para abri-lo, esse aparelho ainda precisa alcançar o endereço da aplicação (na apresentação, mesma rede Wi-Fi); reservas e novos registros continuam locais e não sincronizam entre dispositivos.
 
----
+## Build e prévia
 
-## 📊 Evidências da Pesquisa de Validação
+```bash
+npm run build
+npm run preview
+```
 
-Os indicadores exibidos no painel analítico da aplicação refletem os resultados coletados pela equipe junto a consumidores, pesquisadores e produtores:
+O deploy em hospedagens estáticas deve servir o conteúdo de `dist/`. Os dados gravados no `localStorage` são locais ao navegador/dispositivo e não são sincronizados entre aparelhos.
 
-- **100% (6/6)** dos entrevistados declararam disposição para pagar ágio por pescado com origem documentada (**66,7%** até 5% a mais; **16,7%** entre 6% e 10%; **16,7%** acima disso).
-- **83,3% (5/6)** afirmaram que dados de origem e conservação influenciam diretamente a decisão de compra.
-- **100% (6/6)** apontaram **Frescor** como critério decisivo na compra, seguido por **Preço (83,3%)** e **Qualidade (83,3%)**.
-- **66,7% (4/6)** relataram problemas nos últimos 6 meses — com destaque para **má conservação (33,3%)**, gerando prejuízo financeiro direto.
-- **83,3% (5/6)** não consultam regularmente ou desconhecem onde verificar a qualidade da água nas regiões de pesca e cultivo.
+## Publicação no GitHub Pages
 
----
+O workflow em `.github/workflows/deploy.yml` compila e publica o site ao enviar alterações para `main`. Depois que o GitHub Pages estiver habilitado para o repositório, o endereço será:
 
-## 🛠️ Stack Tecnológica
-
-- **Frontend:** React + TypeScript + Vite
-- **Estilização:** Tailwind CSS (Layout responsivo *Mobile-First* / PWA)
-- **Rastreabilidade:** Geração dinâmica de QR Code (`qrcode.react`) e geolocalização nativa (`Geolocation API`)
-- **Persistência Demo:** `localStorage` com base inicial simulada das colônias Z-7 e Z-8 de Niterói-RJ (funcionamento garantido sem dependência de servidor externo durante apresentações)
-
----
-
-## 🚀 Como Executar Localmente (Windows)
-
-### Pré-requisitos
-- [Node.js](https://nodejs.org/) (versão 18 ou superior)
-- Git e VS Code
-
-### Passo a Passo
-
-1. **Clone o repositório:**
-   ```bash
-   git clone [https://github.com/seu-usuario/da-agua-a-sua-mesa.git](https://github.com/seu-usuario/da-agua-a-sua-mesa.git)
-   cd da-agua-a-sua-mesa
+`https://neppersac.github.io/pescora/`
