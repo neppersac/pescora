@@ -85,7 +85,9 @@ function Header({ online }: { online: boolean }) {
     <header className="bg-navy text-white shadow-lg">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-aqua text-white"><FishSymbol size={25} /></span>
+          <span className="grid h-14 w-24 shrink-0 place-items-center rounded-xl bg-white p-1.5">
+            <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-full w-full object-contain" />
+          </span>
           <span className="min-w-0">
             <span className="block truncate text-base font-extrabold tracking-tight sm:text-lg">Da Água à Sua Mesa</span>
             <span className="block truncate text-[11px] text-slate-300">Equipe Santa Cruz · Niterói-RJ</span>
