@@ -40,6 +40,6 @@ O deploy em hospedagens estáticas deve servir o conteúdo de `dist/`. Os dados 
 
 ## Publicação no GitHub Pages
 
-O workflow em `.github/workflows/deploy.yml` compila e publica o site ao enviar alterações para `main`. Depois que o GitHub Pages estiver habilitado para o repositório, o endereço será:
+O workflow em `.github/workflows/deploy.yml` compila e publica o site ao enviar alterações para `main`.
 
-`https://neppersac.github.io/pescora/`
+**Endereço público:** [https://neppersac.github.io/pescora/](https://neppersac.github.io/pescora/)
