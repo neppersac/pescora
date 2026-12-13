@@ -24,11 +24,17 @@ Abra no próprio computador o endereço mostrado pelo Vite. Para apresentar em u
 - Página do Passaporte Digital com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
 - Solicitação demonstrativa de contato B2B e persistência de reserva.
 - Gravação/leitura de etiquetas NDEF pelo Web NFC no Chrome para Android, com simulação de UID no fluxo do lote e confirmação local de entrega.
+- Avaliações de produtores e lotes após a entrega, com notas de frescor e pontualidade, tags rápidas e prevenção de avaliação duplicada por lote.
+- Reputação por produtor e espécie nos cards da vitrine e no Passaporte Digital, com notas recentes e indicadores de subcritérios; tela de pedidos concluídos para avaliar entregas.
 - Painel de impacto e pesquisa piloto (n = 6); indicadores de água apresentados como ilustrativos.
 - Manifesto, ícone e service worker para instalação e cache básico do app shell.
 - Rotas com `HashRouter`, compatíveis com hospedagem estática.
 
 Os dados da pesquisa e do monitoramento ambiental são informados como demonstrativos; não substituem laudos oficiais ou uma integração com INEA/MAPA. O QR Code leva um snapshot do lote para permitir verificar o registro em outro aparelho sem backend. Para abri-lo, esse aparelho ainda precisa alcançar o endereço da aplicação (na apresentação, mesma rede Wi-Fi); reservas e novos registros continuam locais e não sincronizam entre dispositivos.
+
+### Avaliações e reputação
+
+As avaliações ficam no `localStorage` do navegador e atualizam a vitrine em tempo real dentro do mesmo app. A tela **Pedidos concluídos** lista lotes entregues e permite avaliar cada lote uma única vez por navegador. Dez avaliações iniciais são dados demonstrativos associados aos produtores de exemplo; não representam transações ou opiniões reais. Uma indicação de Compra/Entrega Verificada só é exibida quando a avaliação está vinculada a um lote entregue com dados da Tag NFC de Rastreabilidade. Não há servidor, identidade de comprador nem sincronização entre dispositivos, então esses dados locais não constituem uma reputação compartilhada ou independente.
 
 ## NFC e etiquetas NTAG
 

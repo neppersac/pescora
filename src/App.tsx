@@ -3,11 +3,14 @@ import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-rout
 import { QRCodeSVG } from 'qrcode.react'
 import {
   Anchor, ArrowDown, ArrowRight, BadgeCheck, BarChart3, Check, CircleDollarSign,
-  Fish, FishSymbol, Leaf, MapPin, Menu, PackageCheck, Plus, QrCode, Share2, ShieldCheck, Star,
+  Fish, FishSymbol, Leaf, MapPin, Menu, PackageCheck, Plus, QrCode, Share2, ShieldCheck,
   ShoppingBasket, Thermometer, Waves, X,
 } from 'lucide-react'
 import { environmentalData, initialLots, surveyData, type Lot } from './data/mockData'
 import NfcLotActions from './components/NfcLotActions'
+import ProducerReputationBadge from './components/ProducerReputationBadge'
+import CompletedOrders from './components/CompletedOrders'
+import { getProducerId, hasLoteBeenReviewed, submitLoteReview } from './services/reviewService'
 
 const STORAGE_KEY = 'sua-mesa-lots-v1'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -45,6 +48,32 @@ function App() {
   }, [lots])
 
   useEffect(() => {
+    for (const lot of lots) {
+      if (lot.status !== 'ENTREGUE' || !lot.producerRating || hasLoteBeenReviewed(lot.id)) continue
+      try {
+        submitLoteReview({
+          id: `legacy-${lot.id}`,
+          loteId: lot.id,
+          produtorId: getProducerId(lot.producer),
+          produtorNome: lot.producer,
+          coloniaOuArea: `${lot.colony} · ${lot.locationName}`,
+          especie: lot.species,
+          compradorNome: lot.producerRating.ratedBy,
+          notaGeral: lot.producerRating.stars,
+          notaFrescor: lot.producerRating.stars,
+          notaPontualidade: lot.producerRating.stars,
+          tagsRapidas: ['Avaliação importada'],
+          comentario: 'Avaliação migrada do histórico local.',
+          dataAvaliacao: lot.producerRating.ratedAt,
+          entregaNfcVerificada: Boolean(lot.tagUid && lot.tagSignature && lot.tagPassportUri),
+        })
+      } catch (error) {
+        console.error(`Não foi possível importar a avaliação antiga do lote ${lot.id}.`, error)
+      }
+    }
+  }, [lots])
+
+  useEffect(() => {
     const onlineHandler = () => setOnline(true)
     const offlineHandler = () => setOnline(false)
     window.addEventListener('online', onlineHandler)
@@ -74,6 +103,7 @@ function App() {
           <Route path="/" element={<Home lots={lots} />} />
           <Route path="/novo-lote" element={<NewLot onCreate={addLot} />} />
           <Route path="/lote/:id" element={<PublicPassport lots={lots} onReserve={reserveLot} onUpdateLot={updateLot} />} />
+          <Route path="/pedidos" element={<CompletedOrders lots={lots} />} />
           <Route path="/estatisticas" element={<Statistics lots={lots} onReset={reset} />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -90,6 +120,7 @@ function Header({ online }: { online: boolean }) {
   const links = [
     { to: '/', label: 'Vitrine', icon: ShoppingBasket, end: true },
     { to: '/novo-lote', label: 'Cadastrar lote', icon: Plus },
+    { to: '/pedidos', label: 'Pedidos concluídos', icon: PackageCheck },
     { to: '/estatisticas', label: 'Impacto & pesquisa', icon: BarChart3 },
   ]
   return (
@@ -156,7 +187,7 @@ function Home({ lots }: { lots: Lot[] }) {
       {['Todos', 'Baía de Guanabara - Z-8', 'Região Oceânica - Z-7'].map((option) => <button key={option} onClick={() => setTerritory(option)} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${territory === option ? 'border-navy bg-navy text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{option}</button>)}
     </div>
     {filtered.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {filtered.map((lot) => <LotCard key={lot.id} lot={lot} lots={lots} />)}
+      {filtered.map((lot) => <LotCard key={lot.id} lot={lot} />)}
     </div> : <EmptyState title="Nenhum lote neste território" text="Experimente outra região ou cadastre um novo lote." />}
     <div className="mt-8 grid gap-3 rounded-2xl border border-teal-100 bg-teal-50 p-4 sm:grid-cols-3">
       <MiniStat icon={<ShieldCheck />} title="Rastreabilidade" text="Cada lote tem uma Tag NFC de Rastreabilidade e QR Code próprios." />
@@ -166,7 +197,7 @@ function Home({ lots }: { lots: Lot[] }) {
   </section>
 }
 
-function LotCard({ lot, lots }: { lot: Lot; lots: Lot[] }) {
+function LotCard({ lot }: { lot: Lot }) {
   return <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
     <div className="flex items-center justify-between bg-gradient-to-r from-navy to-[#153b62] px-5 py-4 text-white">
       <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide"><Fish size={16} className="text-sun" /> {lot.id}</span>
@@ -175,7 +206,7 @@ function LotCard({ lot, lots }: { lot: Lot; lots: Lot[] }) {
     <div className="p-5">
       <h2 className="text-xl font-extrabold text-navy">{lot.species}{lot.scientificName && <span className="ml-1 text-sm font-medium italic text-slate-500">({lot.scientificName})</span>}</h2>
       <p className="mt-1 text-sm font-semibold text-slate-700">{lot.producer}</p>
-      <ProducerRatingSummary lots={lots} currentLot={lot} producer={lot.producer} />
+      <ProducerReputationBadge produtorId={getProducerId(lot.producer)} especie={lot.species} tagNfcAtiva={Boolean(lot.tagPassportUri)} />
       <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><Anchor size={13} /> Colônia {lot.colony}</p>
       <div className="my-4 grid grid-cols-2 gap-3 rounded-xl bg-canvas p-3">
         <div><span className="block text-[10px] font-bold uppercase text-slate-500">Disponível</span><strong className="text-lg text-navy">{lot.weight} kg</strong></div>
@@ -188,19 +219,6 @@ function LotCard({ lot, lots }: { lot: Lot; lots: Lot[] }) {
       </div>
     </div>
   </article>
-}
-
-function ProducerRatingSummary({ lots, producer, currentLot }: { lots: Lot[]; producer: string; currentLot?: Lot }) {
-  const allLots = currentLot && !lots.some((lot) => lot.id === currentLot.id) ? [currentLot, ...lots] : lots
-  const ratings = allLots
-    .filter((lot) => lot.producer === producer && lot.producerRating)
-    .flatMap((lot) => lot.producerRating ? [lot.producerRating.stars] : [])
-  if (!ratings.length) return <p className="mt-1 text-[10px] text-slate-400">Ainda sem avaliações</p>
-  const average = ratings.reduce((total, stars) => total + stars, 0) / ratings.length
-  return <div className="mt-1 inline-flex items-center gap-1" aria-label={`Avaliação média ${average.toFixed(1)} de 5 estrelas, ${ratings.length} avaliações`}>
-    {Array.from({ length: 5 }, (_, index) => <Star key={index} size={13} className={index < Math.round(average) ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />)}
-    <span className="ml-1 text-[10px] font-semibold text-slate-500">{average.toFixed(1)} · {ratings.length} {ratings.length === 1 ? 'avaliação' : 'avaliações'}</span>
-  </div>
 }
 
 function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
@@ -309,7 +327,7 @@ function PublicPassport({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReser
         <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-2 text-[11px] font-extrabold tracking-wider text-emerald-800"><ShieldCheck size={16} /> ORIGEM DOCUMENTADA &amp; VERIFICADA</div>
         <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-slate-400">Passaporte Digital de Rastreabilidade</p><h1 className="mt-1 text-3xl font-black text-navy">{lot.species}</h1>{lot.scientificName && <p className="mt-1 italic text-slate-500">{lot.scientificName}</p>}</div><span className="rounded-xl bg-navy px-3 py-2 font-mono text-xs font-bold text-white">{lot.id}</span></div>
         <p className="mt-5 text-lg font-bold text-navy">{lot.producer}</p>
-        <ProducerRatingSummary lots={lots} currentLot={lot} producer={lot.producer} />
+        <ProducerReputationBadge produtorId={getProducerId(lot.producer)} especie={lot.species} tagNfcAtiva={Boolean(lot.tagPassportUri)} />
         <p className="mt-1 text-sm text-slate-500">Colônia {lot.colony} · {lot.locationName}</p>
         <div className="my-6 grid gap-3 sm:grid-cols-2">
           <DataTile icon={<PackageCheck />} label="Peso do lote" value={`${lot.weight} kg`} />
