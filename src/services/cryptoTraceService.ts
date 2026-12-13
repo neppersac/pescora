@@ -16,6 +16,7 @@ export type NfcPassportInput = {
   zona: string
   epochOrigem: number
   statusAmbiental: string
+  modalidadeTransporte: 'P' | 'T'
 }
 
 export type NfcPassportParams = {
@@ -33,6 +34,7 @@ export type Ntag215OfflinePayload = {
   prod: string
   ts: number
   amb: string
+  tr: 'P' | 'T'
   sig: string
 }
 
@@ -56,6 +58,7 @@ export function createPassportInput(lot: Lot, tagUid: string): NfcPassportInput 
     zona: lot.colony,
     epochOrigem: toEpochSeconds(lot.timestampOrigem),
     statusAmbiental: getEnvironmentalCode(lot.waterStatus),
+    modalidadeTransporte: lot.modalidadeTransporte === 'PROPRIO' ? 'P' : 'T',
   }
 }
 
@@ -67,6 +70,7 @@ export function createCanonicalPassportPayload(input: NfcPassportInput): string 
     input.zona,
     String(input.epochOrigem),
     input.statusAmbiental,
+    input.modalidadeTransporte,
   ]
   if (
     !Number.isSafeInteger(input.epochOrigem)
@@ -94,6 +98,7 @@ export async function createNtag215OfflinePayload(lot: Lot, uid7Bytes: string): 
     prod: lot.producer,
     ts: input.epochOrigem,
     amb: input.statusAmbiental,
+    tr: input.modalidadeTransporte,
     sig: await signNfcPassport(input),
   }
 }
@@ -155,6 +160,7 @@ export function parseNtag215OfflinePayload(json: string): Ntag215OfflinePayload 
       && typeof payload.prod === 'string' && payload.prod.length > 0
       && typeof payload.ts === 'number' && Number.isSafeInteger(payload.ts)
       && typeof payload.amb === 'string' && payload.amb.length > 0
+      && (payload.tr === 'P' || payload.tr === 'T')
       && typeof payload.sig === 'string' && /^[A-Za-z0-9_-]{16}$/.test(payload.sig)
       ? payload as Ntag215OfflinePayload
       : null
@@ -200,6 +206,7 @@ export async function verifyNfcPassport(
       || lot.producer !== offline.prod
       || toEpochSeconds(lot.timestampOrigem) !== offline.ts
       || getEnvironmentalCode(lot.waterStatus) !== offline.amb
+      || (lot.modalidadeTransporte === 'PROPRIO' ? 'P' : 'T') !== offline.tr
       || normalizedLotUid !== normalizedPhysicalUid
       || lot.tagSignature !== offline.sig
       || lot.tagPassportUri !== createSignedPassportUri(params)
@@ -215,6 +222,7 @@ export async function verifyNfcPassport(
     zona: offline.zona,
     epochOrigem: offline.ts,
     statusAmbiental: offline.amb,
+    modalidadeTransporte: offline.tr,
   })
   if (!constantTimeEqual(expectedSignature, params.sig)) {
     return cloneDetected(physicalTagUid, params.sig)

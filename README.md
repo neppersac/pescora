@@ -20,7 +20,8 @@ Abra no próprio computador o endereço mostrado pelo Vite. Para apresentar em u
 ## Funcionalidades
 
 - Vitrine filtrável dos quatro lotes simulados de Niterói.
-- Cadastro em etapas com geolocalização e coordenadas locais de fallback.
+- Filtros de vitrine por transporte próprio ou de terceiros; cadastro com condições rápidas e indicação de frete incluso.
+- Cadastro em etapas com logística de entrega, geolocalização e coordenadas locais de fallback.
 - Página do Passaporte Digital com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
 - Solicitação demonstrativa de contato B2B e persistência de reserva.
 - Gravação/leitura de etiquetas NDEF pelo Web NFC no Chrome para Android, com simulação de UID no fluxo do lote e confirmação local de entrega.
@@ -40,7 +41,7 @@ As avaliações ficam no `localStorage` do navegador e atualizam a vitrine em te
 
 O projeto atual é uma aplicação React para navegador, sem projeto React Native, `AndroidManifest.xml` ou `Info.plist`. A integração usa Web NFC no Chrome para Android; requer aparelho com NFC, permissão do navegador e origem HTTPS (ou `localhost`). Emulador, desktop e navegadores sem Web NFC podem usar os cenários de demonstração. UIDs simulados usam 7 bytes em hexadecimal com prefixo `04`.
 
-A etiqueta NTAG215 recebe dois registros NDEF: uma URI que abre a rota pública do lote em [GitHub Pages](https://neppersac.github.io/pescora/) e um JSON offline com espécie, zona, peso, produtor, horário de origem, status ambiental e assinatura. A URI carrega `id`, `u` (UID de 7 bytes) e `sig`. `sig` é um HMAC-SHA256 truncado para 96 bits e vinculado ao UID, lote, espécie, zona, horário de origem e status ambiental. O serviço tenta Web Crypto API e tem implementação TypeScript de fallback.
+A etiqueta NTAG215 recebe dois registros NDEF: uma URI que abre a rota pública do lote em [GitHub Pages](https://neppersac.github.io/pescora/) e um JSON offline com espécie, zona, peso, produtor, horário de origem, status ambiental, modalidade de transporte (`tr`: `P` para próprio ou `T` para terceiros) e assinatura. A URI carrega `id`, `u` (UID de 7 bytes) e `sig`. `sig` é um HMAC-SHA256 truncado para 96 bits e vinculado ao UID, lote, espécie, zona, horário de origem, status ambiental e modalidade de transporte. O serviço tenta Web Crypto API e tem implementação TypeScript de fallback.
 
 A capacidade física de usuário do NTAG215 é 504 bytes; a estimativa de espaço NDEF usado pelo aplicativo é comparada ao limite de 492 bytes. O navegador Web NFC não fornece um campo padronizado para consultar o tamanho máximo da etiqueta, portanto a ocupação exibida é uma estimativa. O aplicativo não grava bloqueios permanentes; a etiqueta permanece regravável para novos lotes.
 

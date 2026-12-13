@@ -21,6 +21,9 @@ export type Lot = {
   marketPrice: number
   landedAt: string
   reserved: boolean
+  modalidadeTransporte: 'PROPRIO' | 'TERCEIROS'
+  condicaoTransporte?: string
+  custoFreteIncluso?: boolean
   hash: string
   tagUid: string | null
   tagSignature: string | null
@@ -58,6 +61,9 @@ export const initialLots: Lot[] = [
     marketPrice: 11,
     landedAt: todayAt(7, 25),
     reserved: false,
+    modalidadeTransporte: 'PROPRIO',
+    condicaoTransporte: 'Caixa térmica com gelo',
+    custoFreteIncluso: true,
     hash: 'sha256:4d8c29aa7f31b2e0c65d71f809a3ce42d95e6a10bc784f239d12e8a6350bc471',
     tagUid: null,
     tagSignature: null,
@@ -83,6 +89,9 @@ export const initialLots: Lot[] = [
     marketPrice: 40,
     landedAt: todayAt(6, 50),
     reserved: false,
+    modalidadeTransporte: 'TERCEIROS',
+    condicaoTransporte: 'Frete refrigerado parceiro',
+    custoFreteIncluso: false,
     hash: 'sha256:8f3a5db72c04e1963b1a6f9d507e2c48a610bd35e8c9274f02da6b1c59e3f780',
     tagUid: null,
     tagSignature: null,
@@ -108,6 +117,9 @@ export const initialLots: Lot[] = [
     marketPrice: 35,
     landedAt: todayAt(8, 10),
     reserved: false,
+    modalidadeTransporte: 'TERCEIROS',
+    condicaoTransporte: 'Transporte da colônia/cooperativa',
+    custoFreteIncluso: true,
     hash: 'sha256:2ac86e5b034df917b712ce60a8d49f31c7502e98be4a16d39f5c087b2e63a941',
     tagUid: null,
     tagSignature: null,
@@ -133,6 +145,9 @@ export const initialLots: Lot[] = [
     marketPrice: 18,
     landedAt: todayAt(7, 5),
     reserved: false,
+    modalidadeTransporte: 'PROPRIO',
+    condicaoTransporte: 'Entrega direta em Niterói',
+    custoFreteIncluso: false,
     hash: 'sha256:917fc5a0de234b8763ba45d10f9c2e68a5d07341bc8e962f2a64d019e3875bcb',
     tagUid: null,
     tagSignature: null,

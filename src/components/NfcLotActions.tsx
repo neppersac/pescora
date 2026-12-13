@@ -190,6 +190,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {lot.tagPassportUri && <div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
             <Check size={15} className="mr-1 inline" /> Passaporte Digital vinculado · UID de 7 bytes {lot.tagUid}
+            <p className="mt-1">Logística incluída: {lot.modalidadeTransporte === 'PROPRIO' ? 'Transporte Próprio' : 'Transporte de Terceiros'}{lot.condicaoTransporte ? ` · ${lot.condicaoTransporte}` : ''}</p>
             {writeBytes !== null && <p className="mt-1">Memória estimada: ~{writeBytes} / {NTAG215_USER_CAPACITY} bytes utilizados · ~{NTAG215_USER_CAPACITY - writeBytes} / {NTAG215_USER_CAPACITY} bytes livres no NTAG215.</p>}
           </div>}
           <button type="button" disabled={busy} onClick={() => void runWrite(false)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-aqua px-4 text-sm font-bold text-white disabled:opacity-50">
@@ -216,6 +217,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
           <ReviewCallToAction verified reviewed={Boolean(loteReview)} rating={loteReview?.notaGeral} onReview={() => setReviewOpen(true)} />
           <button type="button" onClick={() => setDeliveryOpen(false)} className="min-h-11 w-full rounded-xl bg-navy font-bold text-white">Concluir</button>
         </div> : <div className="space-y-4">
+          <DeliveryLogistics lot={lot} />
           {lot.status === 'ENTREGUE' && <ReplayMessage deliveredAt={lot.timestampEntrega} />}
           {lot.status === 'ENTREGUE' && <ReviewCallToAction verified={Boolean(lot.tagUid && lot.tagSignature && lot.tagPassportUri)} reviewed={Boolean(loteReview)} rating={loteReview?.notaGeral} onReview={() => setReviewOpen(true)} />}
           <div className="rounded-xl bg-canvas p-3 text-xs leading-5 text-slate-600">
@@ -229,6 +231,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
             <p className="mt-2 text-[10px] font-bold text-amber-800">Verificação no cliente: não comprova resistência a clonagem em produção.</p>
           <p className="mt-2 text-xs text-emerald-800">{readResult.offlinePayload.esp} · {readResult.offlinePayload.kg} kg · {readResult.offlinePayload.prod}</p>
           <p className="text-xs text-emerald-800">Zona {readResult.offlinePayload.zona} · Baía de Guanabara</p>
+          <p className="text-xs text-emerald-800">Logística da origem: {readResult.offlinePayload.tr === 'P' ? 'Transporte Próprio' : 'Transporte de Terceiros'}{lot.condicaoTransporte ? ` · ${lot.condicaoTransporte}` : ''}</p>
           <p className="mt-1 text-xs text-emerald-800">Origem: {formatDate(new Date(readResult.offlinePayload.ts * 1000).toISOString())} · Status ambiental: {readResult.offlinePayload.amb}</p>
           <p className="text-xs text-emerald-800">Ambiente: {environmentalData.waterTemperature} · salinidade {environmentalData.salinity}</p>
           <p className="mt-2 text-[10px] text-emerald-700">UID de 7 bytes verificado: {verification.physicalTagUid} · Registro offline: {readResult.bytesRead} / {NTAG215_USER_CAPACITY} bytes</p>
@@ -265,6 +268,15 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
       {reviewOpen && <ReviewModal isOpen lot={lot} onClose={() => setReviewOpen(false)} />}
     </div>
   )
+}
+
+function DeliveryLogistics({ lot }: { lot: Lot }) {
+  return <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+    <p className="text-xs font-extrabold uppercase tracking-wide text-teal-800">Cadeia de Custódia · logística declarada na origem</p>
+    <p className="mt-2 text-sm font-bold text-navy">{lot.modalidadeTransporte === 'PROPRIO' ? 'Transporte Próprio' : 'Transporte de Terceiros'}</p>
+    <p className="mt-1 text-xs leading-5 text-slate-700">{lot.condicaoTransporte || 'Condição de transporte não informada.'}</p>
+    <p className="mt-1 text-xs text-slate-600">{lot.custoFreteIncluso ? 'Frete incluso no preço/kg' : 'Frete não indicado como incluso no preço/kg'}</p>
+  </div>
 }
 
 function ReviewCallToAction({ verified, reviewed, rating, onReview }: { verified: boolean; reviewed: boolean; rating?: number; onReview: () => void }) {

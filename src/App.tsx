@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import {
   Anchor, ArrowDown, ArrowRight, BadgeCheck, BarChart3, Check, CircleDollarSign,
   Fish, FishSymbol, Leaf, MapPin, Menu, PackageCheck, Plus, QrCode, Share2, ShieldCheck,
-  ShoppingBasket, Thermometer, Waves, X,
+  ShoppingBasket, Thermometer, Truck, Waves, X,
 } from 'lucide-react'
 import { environmentalData, initialLots, surveyData, type Lot } from './data/mockData'
 import NfcLotActions from './components/NfcLotActions'
@@ -14,8 +14,8 @@ import { getProducerId, hasLoteBeenReviewed, submitLoteReview } from './services
 
 const STORAGE_KEY = 'sua-mesa-lots-v1'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-type LotSnapshot = Omit<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>
-  & Partial<Pick<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>>
+type LotSnapshot = Omit<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates' | 'modalidadeTransporte' | 'condicaoTransporte' | 'custoFreteIncluso'>
+  & Partial<Pick<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates' | 'modalidadeTransporte' | 'condicaoTransporte' | 'custoFreteIncluso'>>
 
 function readLots(): Lot[] {
   try {
@@ -109,7 +109,7 @@ function App() {
         </Routes>
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
-        Da Água à Sua Mesa · Equipe Maré Arariboia · InovaHack Rio · Niterói-RJ
+        Da Água à Sua Mesa · Equipe Santa Cruz · Inova Hack Rio · Niterói-RJ
       </footer>
     </div>
   )
@@ -169,7 +169,9 @@ function PageTitle({ eyebrow, title, description, action }: { eyebrow: string; t
 
 function Home({ lots }: { lots: Lot[] }) {
   const [territory, setTerritory] = useState('Todos')
-  const filtered = lots.filter((lot) => territory === 'Todos' || (territory === 'Baía de Guanabara - Z-8' ? lot.colony.startsWith('Z-8') : lot.colony.startsWith('Z-7')))
+  const [transport, setTransport] = useState<'Todos' | Lot['modalidadeTransporte']>('Todos')
+  const filtered = lots.filter((lot) => (territory === 'Todos' || (territory === 'Baía de Guanabara - Z-8' ? lot.colony.startsWith('Z-8') : lot.colony.startsWith('Z-7')))
+    && (transport === 'Todos' || lot.modalidadeTransporte === transport))
   return <section>
     <div className="mb-8 overflow-hidden rounded-3xl bg-navy px-6 py-8 text-white sm:px-10 sm:py-11">
       <div className="grid items-center gap-7 md:grid-cols-[1.4fr_.6fr]">
@@ -185,6 +187,13 @@ function Home({ lots }: { lots: Lot[] }) {
     <PageTitle eyebrow="Vitrine B2B · atualizado agora" title="Lotes rastreáveis" description="Pescado fresco disponível para restaurantes, peixarias e quem compra direto de quem pesca." action={<Link to="/estatisticas" className="inline-flex items-center gap-2 text-sm font-bold text-aqua">Conheça nosso impacto <ArrowRight size={16} /></Link>} />
     <div className="mb-5 flex flex-wrap gap-2">
       {['Todos', 'Baía de Guanabara - Z-8', 'Região Oceânica - Z-7'].map((option) => <button key={option} onClick={() => setTerritory(option)} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${territory === option ? 'border-navy bg-navy text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{option}</button>)}
+    </div>
+    <div className="mb-5 flex flex-wrap gap-2" aria-label="Filtrar por logística de entrega">
+      {([
+        ['Todos', 'Todos'],
+        ['PROPRIO', 'Transporte Próprio'],
+        ['TERCEIROS', 'Transporte de Terceiros'],
+      ] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setTransport(value)} aria-pressed={transport === value} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${transport === value ? 'border-aqua bg-teal-50 text-aqua' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{label}</button>)}
     </div>
     {filtered.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {filtered.map((lot) => <LotCard key={lot.id} lot={lot} />)}
@@ -208,6 +217,7 @@ function LotCard({ lot }: { lot: Lot }) {
       <p className="mt-1 text-sm font-semibold text-slate-700">{lot.producer}</p>
       <ProducerReputationBadge produtorId={getProducerId(lot.producer)} especie={lot.species} tagNfcAtiva={Boolean(lot.tagPassportUri)} />
       <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><Anchor size={13} /> Colônia {lot.colony}</p>
+      <LogisticsBadge lot={lot} />
       <div className="my-4 grid grid-cols-2 gap-3 rounded-xl bg-canvas p-3">
         <div><span className="block text-[10px] font-bold uppercase text-slate-500">Disponível</span><strong className="text-lg text-navy">{lot.weight} kg</strong></div>
         <div><span className="block text-[10px] font-bold uppercase text-slate-500">Desembarque</span><strong className="text-sm text-navy">{formatTime(lot.landedAt)}</strong></div>
@@ -221,13 +231,25 @@ function LotCard({ lot }: { lot: Lot }) {
   </article>
 }
 
+function LogisticsBadge({ lot }: { lot: Lot }) {
+  const ownTransport = lot.modalidadeTransporte === 'PROPRIO'
+  return <div className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-bold ${ownTransport ? 'bg-teal-50 text-teal-800' : 'bg-amber-50 text-amber-800'}`}>
+    <Truck size={13} className="shrink-0" />
+    <span className="truncate">{ownTransport ? 'Transporte Próprio' : 'Transporte de Terceiros'}{lot.condicaoTransporte && <> · {lot.condicaoTransporte}</>}</span>
+  </div>
+}
+
 function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [gpsMessage, setGpsMessage] = useState('')
   const [coords, setCoords] = useState({ latitude: -22.9317, longitude: -43.1165 })
-  const [form, setForm] = useState({ producer: '', colony: 'Z-8 Jurujuba' as Lot['colony'], species: '', weight: '', price: '', conservation: 'Gelo em escamas', temperature: '2°C' })
-  const setField = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const [form, setForm] = useState({
+    producer: '', colony: 'Z-8 Jurujuba' as Lot['colony'], species: '', weight: '', price: '',
+    conservation: 'Gelo em escamas', temperature: '2°C',
+    modalidadeTransporte: 'PROPRIO' as Lot['modalidadeTransporte'], condicaoTransporte: '', custoFreteIncluso: false,
+  })
+  const setField = (key: 'producer' | 'colony' | 'species' | 'weight' | 'price' | 'conservation' | 'temperature' | 'condicaoTransporte', value: string) => setForm((current) => ({ ...current, [key]: value }))
   const captureGps = () => {
     const fallback = form.colony === 'Z-7 Itaipu' ? { latitude: -22.9711, longitude: -43.0464 } : { latitude: -22.9317, longitude: -43.1165 }
     setCoords(fallback)
@@ -251,6 +273,9 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
       ...coords, waterStatus: isItaipu ? 'Excelente / Mar Aberto' : 'Monitoramento OK',
       conservation: form.conservation, temperature: form.temperature, price: Number(form.price),
       marketPrice: Number(form.price) * 0.78, landedAt: new Date().toISOString(), reserved: false, hash: makeHash(id),
+      modalidadeTransporte: form.modalidadeTransporte,
+      condicaoTransporte: form.condicaoTransporte || undefined,
+      custoFreteIncluso: form.custoFreteIncluso,
       tagUid: null, tagSignature: null, tagPassportUri: null,
       status: 'COLETADO', timestampOrigem: new Date().toISOString(),
       timestampEntrega: null, confirmadoPor: null,
@@ -275,6 +300,28 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Quantidade (kg)"><input required min="0.1" step="0.1" type="number" value={form.weight} onChange={(e) => setField('weight', e.target.value)} placeholder="Ex.: 25" className="input" /></Field><Field label="Preço direto / kg (R$)"><input required min="0.01" step="0.01" type="number" value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="Ex.: 28,00" className="input" /></Field></div>
         <Field label="Conservação"><select value={form.conservation} onChange={(e) => setField('conservation', e.target.value)} className="input"><option>Gelo em escamas</option><option>Caixa térmica</option><option>Resfriado</option><option>Gelo triturado imediato pós-captura</option></select></Field>
         <Field label="Temperatura de conservação"><input value={form.temperature} onChange={(e) => setField('temperature', e.target.value)} className="input" /></Field>
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-extrabold text-navy">Logística de Entrega</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ['PROPRIO', 'Transporte Próprio', 'Realizo a entrega com veículo ou embarcação própria'],
+              ['TERCEIROS', 'Transporte de Terceiros', 'Envio via frete parceiro, cooperativa ou transportador'],
+            ] as const).map(([value, title, description]) => <button key={value} type="button" aria-pressed={form.modalidadeTransporte === value} onClick={() => setForm((current) => ({ ...current, modalidadeTransporte: value, condicaoTransporte: '' }))} className={`min-h-24 rounded-2xl border-2 p-4 text-left transition ${form.modalidadeTransporte === value ? 'border-aqua bg-teal-50' : 'border-slate-200 bg-white hover:border-aqua/50'}`}>
+              <span className="flex items-center gap-2 text-sm font-extrabold text-navy"><Truck size={17} className="text-aqua" />{title}</span>
+              <span className="mt-1 block text-xs leading-5 text-slate-600">{description}</span>
+            </button>)}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(form.modalidadeTransporte === 'PROPRIO'
+              ? ['Caixa térmica com gelo', 'Utilitário refrigerado', 'Entrega direta em Niterói']
+              : ['Frete refrigerado parceiro', 'Transporte da colônia/cooperativa', 'Retirada ou frete a combinar']
+            ).map((condition) => <button key={condition} type="button" aria-pressed={form.condicaoTransporte === condition} onClick={() => setField('condicaoTransporte', form.condicaoTransporte === condition ? '' : condition)} className={`min-h-10 rounded-full border px-3 py-2 text-[11px] font-bold transition ${form.condicaoTransporte === condition ? 'border-aqua bg-aqua text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{condition}</button>)}
+          </div>
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-canvas px-4 text-xs font-bold text-slate-700">
+            <input type="checkbox" checked={form.custoFreteIncluso} onChange={(event) => setForm((current) => ({ ...current, custoFreteIncluso: event.target.checked }))} className="h-5 w-5 accent-teal-600" />
+            Frete já incluso no preço/kg
+          </label>
+        </fieldset>
       </div>}
       {step === 3 && <div className="space-y-5">
         <h2 className="text-xl font-extrabold text-navy">Onde foi capturado?</h2>
@@ -334,6 +381,7 @@ function PublicPassport({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReser
           <DataTile icon={<Thermometer />} label="Cadeia de frio" value={`${lot.conservation} · ${lot.temperature}`} />
           <DataTile icon={<Anchor />} label="Desembarque" value={formatDate(lot.landedAt)} />
           <DataTile icon={<Waves />} label="Qualidade da água" value={lot.waterStatus} />
+          <DataTile icon={<Truck />} label="Logística de entrega" value={`${lot.modalidadeTransporte === 'PROPRIO' ? 'Transporte Próprio' : 'Transporte de Terceiros'}${lot.condicaoTransporte ? ` · ${lot.condicaoTransporte}` : ''}${lot.custoFreteIncluso ? ' · Frete incluso no preço/kg' : ''}`} />
         </div>
         <div className="mb-6 rounded-2xl border border-teal-100 bg-teal-50 p-4">
           <div className="flex items-center gap-2 text-sm font-extrabold text-navy"><Leaf size={17} className="text-aqua" /> Monitoramento ambiental · dados demonstrativos</div>
@@ -466,6 +514,9 @@ function isLotSnapshot(value: unknown): value is LotSnapshot {
     && ['weight', 'latitude', 'longitude', 'price', 'marketPrice'].every((key) => typeof lot[key] === 'number' && Number.isFinite(lot[key]))
     && typeof lot.reserved === 'boolean'
     && (lot.scientificName === undefined || typeof lot.scientificName === 'string')
+    && (lot.modalidadeTransporte === undefined || lot.modalidadeTransporte === 'PROPRIO' || lot.modalidadeTransporte === 'TERCEIROS')
+    && (lot.condicaoTransporte === undefined || typeof lot.condicaoTransporte === 'string')
+    && (lot.custoFreteIncluso === undefined || typeof lot.custoFreteIncluso === 'boolean')
     && (lot.tagUid === undefined || lot.tagUid === null || typeof lot.tagUid === 'string')
     && (lot.tagSignature === undefined || lot.tagSignature === null || typeof lot.tagSignature === 'string')
     && (lot.tagPassportUri === undefined || lot.tagPassportUri === null || typeof lot.tagPassportUri === 'string')
@@ -495,6 +546,7 @@ function isCoordinates(value: unknown): value is { latitude: number; longitude: 
 function normalizeLot(lot: LotSnapshot): Lot {
   return {
     ...lot,
+    modalidadeTransporte: lot.modalidadeTransporte ?? 'PROPRIO',
     tagUid: lot.tagUid ?? null,
     tagSignature: lot.tagSignature ?? null,
     tagPassportUri: lot.tagPassportUri ?? null,
