@@ -3,7 +3,7 @@ import type { Lot } from '../data/mockData'
 declare const process: { env: { EXPO_PUBLIC_TRACE_SECRET?: string } } | undefined
 declare const __TRACE_SECRET__: string | undefined
 
-const DEMO_ONLY_SECRET = 'mare-arariboia-local-demo-key-do-not-use-in-production'
+const DEMO_ONLY_SECRET = 'equipe-santa-cruz-local-demo-key-do-not-use-in-production'
 const PASSPORT_BASE_URL = 'https://neppersac.github.io/pescora/#/lote/'
 const AUTHENTIC_MESSAGE = 'HMAC válido — demonstração local da Cadeia de Custódia Verificada'
 const CLONE_MESSAGE = 'UID físico ou assinatura criptográfica incompatível com o Passaporte Digital'

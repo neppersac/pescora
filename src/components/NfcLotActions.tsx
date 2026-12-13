@@ -144,6 +144,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
       timestampEntrega,
       confirmadoPor: buyer.trim(),
       deliveryCoordinates,
+      entregaNfcVerificada: true,
     })
     setReceiptDone(true)
     setBusy(false)
@@ -287,7 +288,7 @@ function ReviewCallToAction({ verified, reviewed, rating, onReview }: { verified
     </div>
   }
   return <div className="rounded-xl border border-aqua/20 bg-teal-50 p-4 text-left">
-    <p className="text-sm font-extrabold text-navy">{verified ? 'Compra/Entrega Verificada' : 'Entrega concluída'}</p>
+    <p className="text-sm font-extrabold text-navy">{verified ? 'Entrega Verificada' : 'Entrega concluída'}</p>
     <p className="mt-1 text-xs text-slate-600">Compartilhe sua experiência com o produtor e a qualidade do lote.</p>
     <button type="button" onClick={onReview} className="mt-3 min-h-11 w-full rounded-lg bg-aqua px-4 text-xs font-extrabold text-white hover:bg-teal-600">Avaliar Pescador e Qualidade do Lote</button>
   </div>

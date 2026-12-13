@@ -1,7 +1,7 @@
 {
-  "name": "Da Água à Sua Mesa — Passaporte Digital",
+  "name": "Da Água à Sua Mesa — Passaporte Digital e Rastreabilidade do Pescado",
   "short_name": "Sua Mesa",
-  "description": "Procedência e rastreabilidade do pescado artesanal de Niterói.",
+  "description": "Equipe Santa Cruz · Passaporte Digital e rastreabilidade do pescado artesanal de Niterói.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

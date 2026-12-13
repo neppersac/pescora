@@ -25,7 +25,8 @@ function readLots(): Lot[] {
     if (!Array.isArray(parsed)) throw new TypeError('O armazenamento de lotes não contém uma lista.')
     const validLots = parsed.filter(isLotSnapshot).map(normalizeLot)
     if (validLots.length !== parsed.length) console.warn('Alguns lotes locais inválidos foram ignorados.')
-    return validLots
+    const knownIds = new Set(initialLots.map((lot) => lot.id))
+    return [...initialLots, ...validLots.filter((lot) => !knownIds.has(lot.id))]
   } catch (error) {
     console.error('Não foi possível ler os lotes salvos; os dados de demonstração serão usados.', error)
     return initialLots
@@ -92,7 +93,7 @@ function App() {
     ? current.map((lot) => lot.id === reservedLot.id ? { ...lot, reserved: true } : lot)
     : [{ ...reservedLot, reserved: true }, ...current])
   const reset = () => {
-    if (window.confirm('Restaurar os quatro lotes e remover os novos registros desta demonstração?')) setLots(initialLots)
+    if (window.confirm('Restaurar os lotes e pedidos iniciais e remover os novos registros desta demonstração?')) setLots(initialLots)
   }
 
   return (
@@ -109,7 +110,7 @@ function App() {
         </Routes>
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
-        Da Água à Sua Mesa · Equipe Santa Cruz · Inova Hack Rio · Niterói-RJ
+        Da Água à Sua Mesa · Equipe Santa Cruz · InovaHack Rio 2026 · Niterói-RJ
       </footer>
     </div>
   )
@@ -132,7 +133,7 @@ function Header({ online }: { online: boolean }) {
           </span>
           <span className="min-w-0">
             <span className="block truncate text-base font-extrabold tracking-tight sm:text-lg">Da Água à Sua Mesa</span>
-            <span className="block truncate text-[11px] text-slate-300">Equipe Maré Arariboia · Niterói-RJ</span>
+            <span className="block truncate text-[11px] text-slate-300">Equipe Santa Cruz · Niterói-RJ</span>
           </span>
         </Link>
         <div className="hidden items-center gap-1 md:flex">
@@ -154,7 +155,7 @@ function Header({ online }: { online: boolean }) {
         {links.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold hover:bg-white/10"><Icon size={18} />{label}</NavLink>)}
       </div>}
       <div className="border-t border-white/10 bg-white/[0.04] px-4 py-2 text-center text-[11px] font-medium tracking-wide text-slate-300 sm:text-xs">
-        PASSAPORTE DIGITAL DE PROCEDÊNCIA DO PESCADO <span className="mx-2 text-sun">•</span> INOVA HACK RIO
+        PASSAPORTE DIGITAL DE PROCEDÊNCIA DO PESCADO <span className="mx-2 text-sun">•</span> INOVAHACK RIO 2026
       </div>
     </header>
   )
@@ -170,7 +171,8 @@ function PageTitle({ eyebrow, title, description, action }: { eyebrow: string; t
 function Home({ lots }: { lots: Lot[] }) {
   const [territory, setTerritory] = useState('Todos')
   const [transport, setTransport] = useState<'Todos' | Lot['modalidadeTransporte']>('Todos')
-  const filtered = lots.filter((lot) => (territory === 'Todos' || (territory === 'Baía de Guanabara - Z-8' ? lot.colony.startsWith('Z-8') : lot.colony.startsWith('Z-7')))
+  const filtered = lots.filter((lot) => lot.status !== 'ENTREGUE'
+    && (territory === 'Todos' || (territory === 'Baía de Guanabara - Z-8' ? lot.colony.startsWith('Z-8') : lot.colony.startsWith('Z-7')))
     && (transport === 'Todos' || lot.modalidadeTransporte === transport))
   return <section>
     <div className="mb-8 overflow-hidden rounded-3xl bg-navy px-6 py-8 text-white sm:px-10 sm:py-11">
@@ -192,7 +194,7 @@ function Home({ lots }: { lots: Lot[] }) {
       {([
         ['Todos', 'Todos'],
         ['PROPRIO', 'Transporte Próprio'],
-        ['TERCEIROS', 'Transporte de Terceiros'],
+        ['TERCEIROS', 'Sem transporte próprio'],
       ] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setTransport(value)} aria-pressed={transport === value} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${transport === value ? 'border-aqua bg-teal-50 text-aqua' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{label}</button>)}
     </div>
     {filtered.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -235,7 +237,11 @@ function LogisticsBadge({ lot }: { lot: Lot }) {
   const ownTransport = lot.modalidadeTransporte === 'PROPRIO'
   return <div className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-bold ${ownTransport ? 'bg-teal-50 text-teal-800' : 'bg-amber-50 text-amber-800'}`}>
     <Truck size={13} className="shrink-0" />
-    <span className="truncate">{ownTransport ? 'Transporte Próprio' : 'Transporte de Terceiros'}{lot.condicaoTransporte && <> · {lot.condicaoTransporte}</>}</span>
+    <span>{ownTransport
+      ? lot.custoFreteIncluso ? 'Transporte Próprio • Frete incluso' : 'Transporte Próprio • Frete a combinar'
+      : 'Sem transporte próprio • Frete parceiro/retirada'}
+      {lot.condicaoTransporte && <small className="block truncate font-medium">{lot.condicaoTransporte}</small>}
+    </span>
   </div>
 }
 
@@ -410,7 +416,7 @@ function PublicPassport({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReser
 
 function Statistics({ lots, onReset }: { lots: Lot[]; onReset: () => void }) {
   return <section>
-    <PageTitle eyebrow="Painel executivo · Niterói-RJ" title="Impacto & validação" description="Indicadores simulados da operação local e dados da pesquisa piloto da Equipe Maré Arariboia (n = 6)." action={<span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900"><BarChart3 size={15} /> Dados demonstrativos</span>} />
+    <PageTitle eyebrow="Painel executivo · Niterói-RJ" title="Impacto & validação" description="Indicadores simulados da operação local e dados da pesquisa piloto da Equipe Santa Cruz (n = 6)." action={<span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900"><BarChart3 size={15} /> Dados demonstrativos</span>} />
     <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi value="+28%" label="Margem média estimada" detail="direto vs. referência do atravessador" icon={<CircleDollarSign />} />
       <Kpi value="100%" label="Aceitam pagar ágio" detail="6 de 6 entrevistados · pesquisa piloto" icon={<Check />} />
@@ -510,7 +516,7 @@ function isLotSnapshot(value: unknown): value is LotSnapshot {
   const lot = value as Record<string, unknown>
   const requiredStrings = ['id', 'species', 'producer', 'locationName', 'waterStatus', 'conservation', 'temperature', 'landedAt', 'hash']
   return requiredStrings.every((key) => typeof lot[key] === 'string')
-    && (lot.colony === 'Z-7 Itaipu' || lot.colony === 'Z-8 Jurujuba')
+    && (lot.colony === 'Z-7 Itaipu' || lot.colony === 'Z-8 Jurujuba' || lot.colony === 'Z-7')
     && ['weight', 'latitude', 'longitude', 'price', 'marketPrice'].every((key) => typeof lot[key] === 'number' && Number.isFinite(lot[key]))
     && typeof lot.reserved === 'boolean'
     && (lot.scientificName === undefined || typeof lot.scientificName === 'string')
@@ -525,13 +531,25 @@ function isLotSnapshot(value: unknown): value is LotSnapshot {
     && (lot.timestampEntrega === undefined || lot.timestampEntrega === null || typeof lot.timestampEntrega === 'string')
     && (lot.confirmadoPor === undefined || lot.confirmadoPor === null || typeof lot.confirmadoPor === 'string')
     && (lot.deliveryCoordinates === undefined || lot.deliveryCoordinates === null || isCoordinates(lot.deliveryCoordinates))
+    && (lot.entregaNfcVerificada === undefined || typeof lot.entregaNfcVerificada === 'boolean')
+    && (lot.venda === undefined || isSale(lot.venda))
     && (lot.producerRating === undefined || isProducerRating(lot.producerRating))
+}
+
+function isSale(value: unknown): value is NonNullable<Lot['venda']> {
+  if (!value || typeof value !== 'object') return false
+  const sale = value as Record<string, unknown>
+  return typeof sale.compradorNome === 'string'
+    && typeof sale.valorTotal === 'number'
+    && Number.isFinite(sale.valorTotal)
+    && sale.valorTotal >= 0
 }
 
 function isProducerRating(value: unknown): value is NonNullable<Lot['producerRating']> {
   if (!value || typeof value !== 'object') return false
   const rating = value as Record<string, unknown>
-  return typeof rating.stars === 'number' && Number.isInteger(rating.stars) && rating.stars >= 1 && rating.stars <= 5
+  return typeof rating.stars === 'number' && rating.stars >= 1 && rating.stars <= 5
+    && Number.isInteger(rating.stars * 10)
     && typeof rating.ratedAt === 'string'
     && typeof rating.ratedBy === 'string'
 }

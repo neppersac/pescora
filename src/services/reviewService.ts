@@ -32,7 +32,8 @@ export class DuplicateLoteReviewError extends Error {
   }
 }
 
-const STORAGE_KEY = 'mare-arariboia-lote-reviews-v1'
+const STORAGE_KEY = 'equipe-santa-cruz-lote-reviews-v1'
+const LEGACY_STORAGE_KEY = 'mare-arariboia-lote-reviews-v1'
 const listeners = new Set<() => void>()
 let reviewCache: AvaliacaoLote[] | undefined
 
@@ -47,6 +48,38 @@ const DEMO_REVIEWS: AvaliacaoLote[] = [
   demoReview('demo-ponta-002', 'DEMO-PDA-2026-002', 'Cooperativa Ponta d’Areia', 'Camarão-rosa', 'Peixaria de demonstração · Jurujuba', 4, 4, 4, ['Temperatura ideal na entrega'], 'Demonstração de avaliação histórica na Ponta d’Areia.', '2026-11-19T13:00:00.000Z'),
   demoReview('demo-rancho-001', 'DEMO-RAN-2026-001', 'Rancho dos Pescadores de Itaipu', 'Corvina fresca', 'Restaurante de demonstração · São Francisco', 5, 5, 5, ['Entrega pontual', 'Peso exato'], 'Demonstração de avaliação histórica em Itaipu.', '2026-11-06T16:00:00.000Z'),
   demoReview('demo-rancho-002', 'DEMO-RAN-2026-002', 'Rancho dos Pescadores de Itaipu', 'Corvina fresca', 'Cozinha de demonstração · Icaraí', 4, 4, 5, ['Pescado muito fresco'], 'Demonstração de avaliação histórica em Itaipu.', '2026-11-28T19:00:00.000Z'),
+  {
+    id: 'seed-sale-001',
+    loteId: 'NIT-2026-101',
+    produtorId: getProducerId('Mestre Antônio Carlos (Maricultura Jurujuba)'),
+    produtorNome: 'Mestre Antônio Carlos (Maricultura Jurujuba)',
+    coloniaOuArea: 'Jurujuba · Niterói',
+    especie: 'Mexilhão Perna perna (limpo e resfriado)',
+    compradorNome: 'Bistrô Orla São Francisco (Niterói)',
+    notaGeral: 5,
+    notaFrescor: 5,
+    notaPontualidade: 5,
+    tagsRapidas: ['Pescado muito fresco', 'Temperatura ideal na entrega', 'Passaporte NFC íntegro'],
+    comentario: 'Chegou no horário combinado com temperatura conferida e passaporte digital validado no NFC.',
+    dataAvaliacao: '2026-12-13T13:00:00.000Z',
+    entregaNfcVerificada: true,
+  },
+  {
+    id: 'seed-sale-002',
+    loteId: 'NIT-2026-102',
+    produtorId: getProducerId('Marisqueira Dona Maria Lúcia (Colônia Z-7)'),
+    produtorNome: 'Marisqueira Dona Maria Lúcia (Colônia Z-7)',
+    coloniaOuArea: 'Jurujuba · Niterói',
+    especie: 'Ostra nativa fresca (dúzia/kg)',
+    compradorNome: 'Peixaria Mar Azul Icaraí (Niterói)',
+    notaGeral: 4.8,
+    notaFrescor: 5,
+    notaPontualidade: 5,
+    tagsRapidas: ['Origem rastreada', 'Peso exato', 'Passaporte NFC íntegro'],
+    comentario: 'Excelente qualidade das ostras e rastreabilidade clara mesmo utilizando frete parceiro.',
+    dataAvaliacao: '2026-12-13T13:15:00.000Z',
+    entregaNfcVerificada: true,
+  },
 ]
 
 export function getProducerId(produtorNome: string): string {
@@ -136,7 +169,14 @@ function readReviews(): AvaliacaoLote[] {
     return [...DEMO_REVIEWS]
   }
   if (stored === null) {
-    const seed = [...DEMO_REVIEWS]
+    let legacyReviews: AvaliacaoLote[] = []
+    try {
+      const legacyValue = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+      legacyReviews = parseReviews(legacyValue) ?? []
+    } catch (error) {
+      console.error('Não foi possível migrar as avaliações locais anteriores.', error)
+    }
+    const seed = mergeDemoReviews(legacyReviews)
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed))
     } catch (error) {
@@ -145,7 +185,7 @@ function readReviews(): AvaliacaoLote[] {
     return seed
   }
   const parsed = parseReviews(stored)
-  if (parsed) return parsed
+  if (parsed) return mergeDemoReviews(parsed)
   console.error('A base local de avaliações está inválida; carregando os dados demonstrativos.')
   return [...DEMO_REVIEWS]
 }
@@ -176,6 +216,11 @@ function notifyListeners() {
   for (const listener of listeners) listener()
 }
 
+function mergeDemoReviews(reviews: AvaliacaoLote[]): AvaliacaoLote[] {
+  const knownLotIds = new Set(reviews.map((review) => review.loteId))
+  return [...reviews, ...DEMO_REVIEWS.filter((review) => !knownLotIds.has(review.loteId))]
+}
+
 function isAvaliacaoLote(value: unknown): value is AvaliacaoLote {
   if (!value || typeof value !== 'object') return false
   const review = value as Record<string, unknown>
@@ -195,7 +240,7 @@ function validateReview(review: AvaliacaoLote) {
 }
 
 function isRating(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5
+  return typeof value === 'number' && value >= 1 && value <= 5 && Number.isInteger(value * 10)
 }
 
 function average(values: number[]): number {

@@ -25,9 +25,11 @@ export default function CompletedOrders({ lots }: { lots: Lot[] }) {
         return <article key={lot.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700"><PackageCheck size={15} /> {lot.tagUid && lot.tagSignature && lot.tagPassportUri ? 'Compra/Entrega Verificada' : 'Entrega concluída'} · {lot.id}</p>
+              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700"><PackageCheck size={15} /> {lot.entregaNfcVerificada && lot.tagUid && lot.tagSignature && lot.tagPassportUri ? 'Entrega Verificada' : 'Entrega concluída'} · {lot.id}</p>
               <h2 className="mt-2 text-lg font-extrabold text-navy">{lot.species}</h2>
               <p className="mt-1 text-sm text-slate-600">{lot.producer} · {lot.colony}</p>
+              {lot.venda && <p className="mt-1 text-xs font-semibold text-slate-600">{lot.venda.compradorNome} · {formatCurrency(lot.venda.valorTotal)}</p>}
+              <p className="mt-1 text-xs text-slate-500">{lot.weight} kg · {lot.modalidadeTransporte === 'PROPRIO' ? 'Transporte Próprio' : 'Transporte de Terceiros'}{lot.tagUid ? ` · NTAG215 ${lot.tagUid}` : ''}</p>
               <p className="mt-1 text-xs text-slate-500">{lot.timestampEntrega ? formatDate(lot.timestampEntrega) : 'Data de recebimento indisponível'}</p>
             </div>
             {alreadyReviewed && review ? <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
@@ -35,8 +37,8 @@ export default function CompletedOrders({ lots }: { lots: Lot[] }) {
             </span> : <button
               type="button"
               onClick={() => setSelectedLot(lot)}
-              className="min-h-11 shrink-0 rounded-xl bg-aqua px-4 text-sm font-extrabold text-white hover:bg-teal-600"
-            >Avaliar Produto</button>}
+              className="min-h-11 w-full shrink-0 rounded-xl bg-aqua px-4 py-2 text-sm font-extrabold text-white hover:bg-teal-600 sm:w-64"
+            >Avaliar Pescador e Qualidade do Lote</button>}
           </div>
           <Link to={`/lote/${encodeURIComponent(lot.id)}`} className="mt-4 inline-block text-xs font-bold text-aqua hover:underline">Abrir Passaporte Digital</Link>
         </article>
@@ -47,7 +49,7 @@ export default function CompletedOrders({ lots }: { lots: Lot[] }) {
       <p className="mt-1 text-sm text-slate-500">As entregas confirmadas aparecerão aqui para avaliação.</p>
     </div>}
 
-    {selectedLot && <ReviewModal isOpen lot={selectedLot} onClose={() => setSelectedLot(null)} />}
+    {selectedLot && <ReviewModal isOpen lot={selectedLot} compradorPadrao={selectedLot.venda?.compradorNome ?? selectedLot.confirmadoPor ?? 'Restaurante de demonstração · Icaraí'} onClose={() => setSelectedLot(null)} />}
   </section>
 }
 
@@ -57,4 +59,8 @@ function formatRating(value: number) {
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
 }

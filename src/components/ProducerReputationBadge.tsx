@@ -75,8 +75,8 @@ function ReputationDetails({ reputation, onClose }: { reputation: ResumoReputaca
           </div>
           {review.comentario && <p className="mt-2 text-xs leading-5 text-slate-600">{review.comentario}</p>}
           {review.entregaNfcVerificada
-            ? <p className="mt-3 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-800">Compra/Entrega Verificada via NFC</p>
-            : <p className="mt-3 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-bold text-slate-600">{review.id.startsWith('demo-') ? 'Dados demonstrativos' : 'Compra/Entrega sem validação NFC'}</p>}
+            ? <p className="mt-3 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-800">Entrega Verificada via Tag NFC</p>
+            : <p className="mt-3 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-bold text-slate-600">{review.id.startsWith('demo-') || review.id.startsWith('seed-sale-') ? 'Dados demonstrativos' : 'Entrega sem validação NFC'}</p>}
         </article>)}
       </div>
       <button type="button" onClick={onClose} className="mt-5 min-h-11 w-full rounded-xl bg-navy text-sm font-bold text-white">Fechar</button>

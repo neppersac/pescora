@@ -1,6 +1,6 @@
 # Da Água à Sua Mesa — Passaporte Digital e Rastreabilidade do Pescado
 
-MVP de rastreabilidade e venda direta desenvolvido pela **Equipe Maré Arariboia** (Niterói-RJ) para o **InovaHack Rio**. Aplicação React + TypeScript, mobile-first e offline-first, sem backend: os registros de lotes ficam no `localStorage` do navegador.
+MVP de rastreabilidade e venda direta desenvolvido pela **Equipe Santa Cruz** (Niterói-RJ) para o **InovaHack Rio 2026**. Aplicação React + TypeScript para navegador, mobile-first e offline-first, sem backend: os registros de lotes ficam no `localStorage` do navegador.
 
 ## Executar localmente
 
@@ -19,13 +19,13 @@ Abra no próprio computador o endereço mostrado pelo Vite. Para apresentar em u
 
 ## Funcionalidades
 
-- Vitrine filtrável dos quatro lotes simulados de Niterói.
+- Vitrine filtrável de quatro lotes ativos simulados de pesca artesanal e maricultura de Niterói; o histórico inclui três pedidos concluídos.
 - Filtros de vitrine por transporte próprio ou de terceiros; cadastro com condições rápidas e indicação de frete incluso.
 - Cadastro em etapas com logística de entrega, geolocalização e coordenadas locais de fallback.
 - Página do Passaporte Digital com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
 - Solicitação demonstrativa de contato B2B e persistência de reserva.
 - Gravação/leitura de etiquetas NDEF pelo Web NFC no Chrome para Android, com simulação de UID no fluxo do lote e confirmação local de entrega.
-- Avaliações de produtores e lotes após a entrega, com notas de frescor e pontualidade, tags rápidas e prevenção de avaliação duplicada por lote.
+- Avaliações de produtores e lotes após a entrega, com notas de frescor e pontualidade, tags rápidas e prevenção de avaliação duplicada por lote. Dois pedidos iniciais já têm avaliações demonstrativas vinculadas à Tag NFC de Rastreabilidade; um pedido está disponível para avaliação ao vivo.
 - Reputação por produtor e espécie nos cards da vitrine e no Passaporte Digital, com notas recentes e indicadores de subcritérios; tela de pedidos concluídos para avaliar entregas.
 - Painel de impacto e pesquisa piloto (n = 6); indicadores de água apresentados como ilustrativos.
 - Manifesto, ícone e service worker para instalação e cache básico do app shell.
@@ -35,7 +35,7 @@ Os dados da pesquisa e do monitoramento ambiental são informados como demonstra
 
 ### Avaliações e reputação
 
-As avaliações ficam no `localStorage` do navegador e atualizam a vitrine em tempo real dentro do mesmo app. A tela **Pedidos concluídos** lista lotes entregues e permite avaliar cada lote uma única vez por navegador. Dez avaliações iniciais são dados demonstrativos associados aos produtores de exemplo; não representam transações ou opiniões reais. Uma indicação de Compra/Entrega Verificada só é exibida quando a avaliação está vinculada a um lote entregue com dados da Tag NFC de Rastreabilidade. Não há servidor, identidade de comprador nem sincronização entre dispositivos, então esses dados locais não constituem uma reputação compartilhada ou independente.
+As avaliações ficam no `localStorage` do navegador e atualizam a vitrine em tempo real dentro do mesmo app. A tela **Pedidos concluídos** lista lotes entregues e permite avaliar cada lote uma única vez por navegador. Avaliações e vendas iniciais são dados demonstrativos; não representam transações ou opiniões reais. A indicação de Entrega Verificada aparece nas avaliações vinculadas a um lote entregue com dados da Tag NFC de Rastreabilidade. Não há servidor, identidade de comprador nem sincronização entre dispositivos, então esses dados locais não constituem uma reputação compartilhada ou independente.
 
 ## NFC e etiquetas NTAG
 

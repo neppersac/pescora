@@ -32,6 +32,7 @@ export default function ReviewModal({ isOpen, lot, onClose, compradorPadrao = 'R
   const [error, setError] = useState('')
   const [savedReview, setSavedReview] = useState<AvaliacaoLote | null>(null)
   const entregaNfcVerificada = lot.status === 'ENTREGUE'
+    && (lot.entregaNfcVerificada ?? Boolean(lot.tagUid && lot.tagSignature && lot.tagPassportUri))
     && Boolean(lot.tagUid && lot.tagSignature && lot.tagPassportUri)
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export default function ReviewModal({ isOpen, lot, onClose, compradorPadrao = 'R
     <section role="dialog" aria-modal="true" aria-labelledby="review-title" className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
       <header className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-aqua">Compra/Entrega Verificada</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-aqua">Entrega Verificada</p>
           <h2 id="review-title" className="mt-1 text-xl font-black text-navy">Avaliar Pescador e Qualidade do Lote</h2>
           <p className="mt-1 text-xs text-slate-500">{lot.species} · {lot.id} · {lot.producer}</p>
         </div>
@@ -131,7 +132,7 @@ export default function ReviewModal({ isOpen, lot, onClose, compradorPadrao = 'R
         </label>
 
         {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}
-        {!entregaNfcVerificada && <p className="rounded-lg bg-amber-50 p-3 text-[10px] leading-4 text-amber-900">Entrega registrada sem dados NFC vinculados; a avaliação não será marcada como Compra/Entrega Verificada.</p>}
+        {!entregaNfcVerificada && <p className="rounded-lg bg-amber-50 p-3 text-[10px] leading-4 text-amber-900">Entrega registrada sem dados NFC vinculados; a avaliação não será identificada como Entrega Verificada.</p>}
         <button type="submit" className="min-h-12 w-full rounded-xl bg-aqua px-4 text-sm font-extrabold text-white hover:bg-teal-600">Enviar Avaliação</button>
       </form>}
     </section>
