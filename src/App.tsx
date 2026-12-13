@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   Anchor, ArrowDown, ArrowRight, BadgeCheck, BarChart3, Check, CircleDollarSign,
@@ -11,8 +11,8 @@ import NfcLotActions from './components/NfcLotActions'
 
 const STORAGE_KEY = 'sua-mesa-lots-v1'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-type LotSnapshot = Omit<Lot, 'tagUid' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>
-  & Partial<Pick<Lot, 'tagUid' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>>
+type LotSnapshot = Omit<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>
+  & Partial<Pick<Lot, 'tagUid' | 'tagSignature' | 'tagPassportUri' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>>
 
 function readLots(): Lot[] {
   try {
@@ -73,13 +73,13 @@ function App() {
         <Routes>
           <Route path="/" element={<Home lots={lots} />} />
           <Route path="/novo-lote" element={<NewLot onCreate={addLot} />} />
-          <Route path="/lote/:id" element={<PublicSeal lots={lots} onReserve={reserveLot} onUpdateLot={updateLot} />} />
+          <Route path="/lote/:id" element={<PublicPassport lots={lots} onReserve={reserveLot} onUpdateLot={updateLot} />} />
           <Route path="/estatisticas" element={<Statistics lots={lots} onReset={reset} />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
-        Da Água à Sua Mesa · Equipe Santa Cruz · Inova Hack Rio · Niterói-RJ
+        Da Água à Sua Mesa · Equipe Maré Arariboia · InovaHack Rio · Niterói-RJ
       </footer>
     </div>
   )
@@ -101,7 +101,7 @@ function Header({ online }: { online: boolean }) {
           </span>
           <span className="min-w-0">
             <span className="block truncate text-base font-extrabold tracking-tight sm:text-lg">Da Água à Sua Mesa</span>
-            <span className="block truncate text-[11px] text-slate-300">Equipe Santa Cruz · Niterói-RJ</span>
+            <span className="block truncate text-[11px] text-slate-300">Equipe Maré Arariboia · Niterói-RJ</span>
           </span>
         </Link>
         <div className="hidden items-center gap-1 md:flex">
@@ -123,7 +123,7 @@ function Header({ online }: { online: boolean }) {
         {links.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold hover:bg-white/10"><Icon size={18} />{label}</NavLink>)}
       </div>}
       <div className="border-t border-white/10 bg-white/[0.04] px-4 py-2 text-center text-[11px] font-medium tracking-wide text-slate-300 sm:text-xs">
-        SELO DIGITAL DE PROCEDÊNCIA DO PESCADO <span className="mx-2 text-sun">•</span> INOVA HACK RIO
+        PASSAPORTE DIGITAL DE PROCEDÊNCIA DO PESCADO <span className="mx-2 text-sun">•</span> INOVA HACK RIO
       </div>
     </header>
   )
@@ -151,7 +151,7 @@ function Home({ lots }: { lots: Lot[] }) {
         <div className="hidden justify-center md:flex"><div className="relative grid h-48 w-48 place-items-center rounded-full border border-white/20 bg-white/5"><Waves className="absolute h-36 w-36 text-white/10" /><Fish className="relative h-20 w-20 text-sun" /><span className="absolute -bottom-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-navy shadow">Niterói, RJ</span></div></div>
       </div>
     </div>
-    <PageTitle eyebrow="Vitrine B2B · atualizado agora" title="Lotes certificados" description="Pescado fresco disponível para restaurantes, peixarias e quem compra direto de quem pesca." action={<Link to="/estatisticas" className="inline-flex items-center gap-2 text-sm font-bold text-aqua">Conheça nosso impacto <ArrowRight size={16} /></Link>} />
+    <PageTitle eyebrow="Vitrine B2B · atualizado agora" title="Lotes rastreáveis" description="Pescado fresco disponível para restaurantes, peixarias e quem compra direto de quem pesca." action={<Link to="/estatisticas" className="inline-flex items-center gap-2 text-sm font-bold text-aqua">Conheça nosso impacto <ArrowRight size={16} /></Link>} />
     <div className="mb-5 flex flex-wrap gap-2">
       {['Todos', 'Baía de Guanabara - Z-8', 'Região Oceânica - Z-7'].map((option) => <button key={option} onClick={() => setTerritory(option)} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${territory === option ? 'border-navy bg-navy text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-aqua'}`}>{option}</button>)}
     </div>
@@ -159,7 +159,7 @@ function Home({ lots }: { lots: Lot[] }) {
       {filtered.map((lot) => <LotCard key={lot.id} lot={lot} />)}
     </div> : <EmptyState title="Nenhum lote neste território" text="Experimente outra região ou cadastre um novo lote." />}
     <div className="mt-8 grid gap-3 rounded-2xl border border-teal-100 bg-teal-50 p-4 sm:grid-cols-3">
-      <MiniStat icon={<ShieldCheck />} title="Rastreabilidade" text="Cada lote tem um selo e QR Code próprios." />
+      <MiniStat icon={<ShieldCheck />} title="Rastreabilidade" text="Cada lote tem uma Tag NFC de Rastreabilidade e QR Code próprios." />
       <MiniStat icon={<Leaf />} title="Origem local" text="Colônias Z-7 Itaipu e Z-8 Jurujuba." />
       <MiniStat icon={<CircleDollarSign />} title="Comércio justo" text="Preço direto e transparente para produtores." />
     </div>
@@ -183,7 +183,7 @@ function LotCard({ lot }: { lot: Lot }) {
       </div>
       <div className="flex items-end justify-between gap-3">
         <div><span className="block text-[10px] font-bold uppercase text-slate-500">Preço direto / kg</span><strong className="text-xl font-black text-aqua">{currency.format(lot.price)}</strong><span className="ml-2 text-xs text-slate-400 line-through">{currency.format(lot.marketPrice)} atravessador</span></div>
-        <Link to={`/lote/${encodeURIComponent(lot.id)}`} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-navy px-3 py-2.5 text-xs font-bold text-white hover:bg-aqua"><QrCode size={16} /> Ver Selo</Link>
+        <Link to={`/lote/${encodeURIComponent(lot.id)}`} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-navy px-3 py-2.5 text-xs font-bold text-white hover:bg-aqua"><QrCode size={16} /> Ver Passaporte Digital</Link>
       </div>
     </div>
   </article>
@@ -219,14 +219,15 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
       ...coords, waterStatus: isItaipu ? 'Excelente / Mar Aberto' : 'Monitoramento OK',
       conservation: form.conservation, temperature: form.temperature, price: Number(form.price),
       marketPrice: Number(form.price) * 0.78, landedAt: new Date().toISOString(), reserved: false, hash: makeHash(id),
-      tagUid: null, status: 'COLETADO', timestampOrigem: new Date().toISOString(),
+      tagUid: null, tagSignature: null, tagPassportUri: null,
+      status: 'COLETADO', timestampOrigem: new Date().toISOString(),
       timestampEntrega: null, confirmadoPor: null,
     }
     onCreate(lot)
     navigate(`/lote/${encodeURIComponent(id)}`)
   }
   return <section className="mx-auto max-w-3xl">
-    <PageTitle eyebrow="Registro rápido · offline-first" title="Novo lote de pescado" description="Registre os dados essenciais no desembarque. O selo fica salvo neste dispositivo e pode ser verificado pelo QR Code." />
+    <PageTitle eyebrow="Registro rápido · offline-first" title="Novo lote de pescado" description="Registre os dados essenciais no desembarque. O Passaporte Digital fica salvo neste dispositivo e pode ser consultado pelo QR Code." />
     <div className="mb-5 flex items-center gap-2">
       {[1, 2, 3].map((number) => <div key={number} className="flex flex-1 items-center gap-2"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-extrabold ${step >= number ? 'bg-aqua text-white' : 'bg-slate-200 text-slate-500'}`}>{step > number ? <Check size={17} /> : number}</span><span className={`hidden text-xs font-bold sm:block ${step >= number ? 'text-navy' : 'text-slate-400'}`}>{['Produtor', 'Pescado', 'Localização'][number - 1]}</span>{number < 3 && <span className="h-px flex-1 bg-slate-200" />}</div>)}
     </div>
@@ -247,21 +248,20 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
         <h2 className="text-xl font-extrabold text-navy">Onde foi capturado?</h2>
         <div className="rounded-2xl bg-canvas p-4"><p className="text-sm font-bold text-navy">Coordenadas da captura</p><p className="mt-1 font-mono text-sm text-slate-600">{coords.latitude.toFixed(4)}, {coords.longitude.toFixed(4)}</p><p className="mt-2 text-xs text-slate-500">{gpsMessage || 'Capture o GPS ou use as coordenadas de referência da colônia.'}</p></div>
         <button type="button" onClick={captureGps} className="flex min-h-14 w-full items-center justify-center gap-3 rounded-xl border-2 border-aqua bg-teal-50 px-4 text-sm font-extrabold text-aqua hover:bg-teal-100"><MapPin size={20} /> Capturar Localização GPS Atual</button>
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-900"><div className="flex items-center gap-2 font-bold"><PackageCheck size={18} /> Pronto para desembarque</div><p className="mt-1 text-xs">Seu registro será salvo localmente. Hash e QR Code são gerados no dispositivo.</p></div>
+        <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-900"><div className="flex items-center gap-2 font-bold"><PackageCheck size={18} /> Pronto para desembarque</div><p className="mt-1 text-xs">Seu registro será salvo localmente. O Passaporte Digital e QR Code são gerados no dispositivo.</p></div>
       </div>}
       <div className="mt-8 flex gap-3">
         {step > 1 && <button type="button" onClick={() => setStep((current) => current - 1)} className="min-h-12 flex-1 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-600">Voltar</button>}
-        {step < 3 ? <button type="button" onClick={() => setStep((current) => current + 1)} disabled={step === 1 ? form.producer.trim().length < 2 : !form.species || !form.weight || !form.price} className="min-h-12 flex-1 rounded-xl bg-navy px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Continuar <ArrowRight size={16} className="ml-1 inline" /></button> : <button type="submit" className="min-h-12 flex-1 rounded-xl bg-aqua px-4 text-sm font-extrabold text-white shadow-md hover:bg-teal-600"><QrCode size={17} className="mr-2 inline" /> Gerar Selo Digital</button>}
+        {step < 3 ? <button type="button" onClick={() => setStep((current) => current + 1)} disabled={step === 1 ? form.producer.trim().length < 2 : !form.species || !form.weight || !form.price} className="min-h-12 flex-1 rounded-xl bg-navy px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Continuar <ArrowRight size={16} className="ml-1 inline" /></button> : <button type="submit" className="min-h-12 flex-1 rounded-xl bg-aqua px-4 text-sm font-extrabold text-white shadow-md hover:bg-teal-600"><QrCode size={17} className="mr-2 inline" /> Criar Passaporte Digital</button>}
       </div>
     </form>
   </section>
 }
 
-function PublicSeal({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: (lot: Lot) => void; onUpdateLot: (lot: Lot) => void }) {
+function PublicPassport({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: (lot: Lot) => void; onUpdateLot: (lot: Lot) => void }) {
   const { id = '' } = useParams()
-  const location = useLocation()
   const navigate = useNavigate()
-  const snapshot = parseLotSnapshot(location.search)
+  const snapshot = parsePassportSnapshot(window.location.search)
   const lot = lots.find((item) => item.id === decodeURIComponent(id)) ?? snapshot
   const [notice, setNotice] = useState('')
   const [contactOpen, setContactOpen] = useState(false)
@@ -271,9 +271,9 @@ function PublicSeal({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: 
   const share = async () => {
     try {
       await navigator.clipboard.writeText(link)
-      setNotice('Link do selo copiado.')
+      setNotice('Link do Passaporte Digital copiado.')
     } catch (error) {
-      console.error('Falha ao copiar o link do selo:', error)
+      console.error('Falha ao copiar o link do Passaporte Digital:', error)
       setNotice('Não foi possível copiar automaticamente. Copie o endereço do navegador.')
     }
   }
@@ -293,7 +293,7 @@ function PublicSeal({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: 
     <div className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[1fr_300px]">
       <div className="p-5 sm:p-8">
         <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-2 text-[11px] font-extrabold tracking-wider text-emerald-800"><ShieldCheck size={16} /> ORIGEM DOCUMENTADA &amp; VERIFICADA</div>
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-slate-400">Selo de procedência</p><h1 className="mt-1 text-3xl font-black text-navy">{lot.species}</h1>{lot.scientificName && <p className="mt-1 italic text-slate-500">{lot.scientificName}</p>}</div><span className="rounded-xl bg-navy px-3 py-2 font-mono text-xs font-bold text-white">{lot.id}</span></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-slate-400">Passaporte Digital de Rastreabilidade</p><h1 className="mt-1 text-3xl font-black text-navy">{lot.species}</h1>{lot.scientificName && <p className="mt-1 italic text-slate-500">{lot.scientificName}</p>}</div><span className="rounded-xl bg-navy px-3 py-2 font-mono text-xs font-bold text-white">{lot.id}</span></div>
         <p className="mt-5 text-lg font-bold text-navy">{lot.producer}</p><p className="mt-1 text-sm text-slate-500">Colônia {lot.colony} · {lot.locationName}</p>
         <div className="my-6 grid gap-3 sm:grid-cols-2">
           <DataTile icon={<PackageCheck />} label="Peso do lote" value={`${lot.weight} kg`} />
@@ -328,7 +328,7 @@ function PublicSeal({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: 
 
 function Statistics({ lots, onReset }: { lots: Lot[]; onReset: () => void }) {
   return <section>
-    <PageTitle eyebrow="Painel executivo · Niterói-RJ" title="Impacto & validação" description="Indicadores simulados da operação local e dados da pesquisa piloto da Equipe Santa Cruz (n = 6)." action={<span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900"><BarChart3 size={15} /> Dados demonstrativos</span>} />
+    <PageTitle eyebrow="Painel executivo · Niterói-RJ" title="Impacto & validação" description="Indicadores simulados da operação local e dados da pesquisa piloto da Equipe Maré Arariboia (n = 6)." action={<span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900"><BarChart3 size={15} /> Dados demonstrativos</span>} />
     <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi value="+28%" label="Margem média estimada" detail="direto vs. referência do atravessador" icon={<CircleDollarSign />} />
       <Kpi value="100%" label="Aceitam pagar ágio" detail="6 de 6 entrevistados · pesquisa piloto" icon={<Check />} />
@@ -402,7 +402,7 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><FishSymbol className="mx-auto text-aqua" size={30} /><h2 className="mt-3 font-bold text-navy">{title}</h2><p className="mt-1 text-sm text-slate-500">{text}</p></div>
 }
 function NotFound() {
-  return <div className="py-16 text-center"><h1 className="text-2xl font-black text-navy">Lote não encontrado</h1><p className="mt-2 text-sm text-slate-500">O selo pode ter sido removido ou não existe neste dispositivo.</p><Link to="/" className="mt-5 inline-block rounded-xl bg-navy px-4 py-3 text-sm font-bold text-white">Voltar à vitrine</Link></div>
+  return <div className="py-16 text-center"><h1 className="text-2xl font-black text-navy">Lote não encontrado</h1><p className="mt-2 text-sm text-slate-500">O Passaporte Digital pode ter sido removido ou não existe neste dispositivo.</p><Link to="/" className="mt-5 inline-block rounded-xl bg-navy px-4 py-3 text-sm font-bold text-white">Voltar à vitrine</Link></div>
 }
 function formatTime(date: string) {
   return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(date))
@@ -411,14 +411,14 @@ function formatDate(date: string) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(date))
 }
 
-function parseLotSnapshot(search: string): Lot | undefined {
+function parsePassportSnapshot(search: string): Lot | undefined {
   const encoded = new URLSearchParams(search).get('data')
   if (!encoded) return undefined
   try {
     const candidate: unknown = JSON.parse(encoded)
     return isLotSnapshot(candidate) ? normalizeLot(candidate) : undefined
   } catch (error) {
-    console.error('Snapshot inválido no link do selo:', error)
+    console.error('Snapshot inválido no link do Passaporte Digital:', error)
     return undefined
   }
 }
@@ -433,6 +433,8 @@ function isLotSnapshot(value: unknown): value is LotSnapshot {
     && typeof lot.reserved === 'boolean'
     && (lot.scientificName === undefined || typeof lot.scientificName === 'string')
     && (lot.tagUid === undefined || lot.tagUid === null || typeof lot.tagUid === 'string')
+    && (lot.tagSignature === undefined || lot.tagSignature === null || typeof lot.tagSignature === 'string')
+    && (lot.tagPassportUri === undefined || lot.tagPassportUri === null || typeof lot.tagPassportUri === 'string')
     && (lot.status === undefined || lot.status === 'COLETADO' || lot.status === 'EM_TRANSITO' || lot.status === 'ENTREGUE')
     && (lot.timestampOrigem === undefined || typeof lot.timestampOrigem === 'string')
     && (lot.timestampEntrega === undefined || lot.timestampEntrega === null || typeof lot.timestampEntrega === 'string')
@@ -451,6 +453,8 @@ function normalizeLot(lot: LotSnapshot): Lot {
   return {
     ...lot,
     tagUid: lot.tagUid ?? null,
+    tagSignature: lot.tagSignature ?? null,
+    tagPassportUri: lot.tagPassportUri ?? null,
     status: lot.status ?? 'COLETADO',
     timestampOrigem: lot.timestampOrigem ?? lot.landedAt,
     timestampEntrega: lot.timestampEntrega ?? null,

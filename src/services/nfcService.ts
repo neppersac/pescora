@@ -1,27 +1,28 @@
 import type { Lot } from '../data/mockData'
+import {
+  createPassportInput,
+  createSignedPassportUri,
+  normalizeUid,
+  parseSignedPassportUri,
+  signNfcPassport,
+  type NfcPassportParams,
+} from './cryptoTraceService'
 
 export const NTAG213_APPROXIMATE_CAPACITY = 137
-const LOT_URL_BASE = 'https://marearariboia.app/lote/'
-
-export type CompactLotPayload = {
-  id: string
-  esp: string
-  loc: string
-  ts: number
-  amb: string
-}
+export type SimulationScenario = 'AUTHENTIC' | 'CLONE' | 'REUSE'
 
 export type NfcReadResult = {
   uid: string | null
-  payload: CompactLotPayload | null
-  url: string | null
+  passportUri: string | null
+  params: NfcPassportParams | null
   simulated: boolean
+  scenario?: SimulationScenario
 }
 
 export type NfcWriteResult = {
   uid: string
-  payload: CompactLotPayload
-  url: string
+  signature: string
+  passportUri: string
   simulated: boolean
 }
 
@@ -43,7 +44,7 @@ type NdefReadingEventLike = Event & {
 type NdefReaderLike = {
   scan(options?: { signal?: AbortSignal }): Promise<void>
   write(
-    message: { records: Array<{ recordType: 'url' | 'text'; data: string }> },
+    message: { records: Array<{ recordType: 'url'; data: string }> },
     options?: { signal?: AbortSignal },
   ): Promise<void>
   addEventListener(type: 'reading' | 'readingerror', listener: (event: Event) => void, options?: AddEventListenerOptions): void
@@ -57,7 +58,7 @@ declare global {
 }
 
 export class NfcServiceError extends Error {
-  constructor(message: string, readonly code: 'UNAVAILABLE' | 'UID_UNAVAILABLE' | 'NO_PAYLOAD' | 'TOO_LARGE' | 'CANCELLED' | 'TAG_ERROR') {
+  constructor(message: string, readonly code: 'UNAVAILABLE' | 'UID_UNAVAILABLE' | 'NO_PASSPORT' | 'TOO_LARGE' | 'CANCELLED' | 'TAG_ERROR') {
     super(message)
     this.name = 'NfcServiceError'
   }
@@ -79,83 +80,90 @@ export function getNfcAvailability(): NfcAvailability {
   return { available: true, message: 'Web NFC disponível. A leitura exige permissão e NFC ativo no aparelho.' }
 }
 
-export function createCompactLotPayload(lot: Lot): CompactLotPayload {
-  return {
-    id: lot.id,
-    esp: speciesCode(lot.species),
-    loc: lot.colony === 'Z-7 Itaipu' ? 'Z7' : 'Z8',
-    ts: Math.floor(new Date(lot.timestampOrigem).getTime() / 1000),
-    amb: /excelente|própria|monitoramento ok/i.test(lot.waterStatus) ? 'OK' : 'REV',
-  }
-}
-
-export function getLotNdefMessage(lot: Lot) {
-  const url = `${LOT_URL_BASE}${encodeURIComponent(lot.id)}`
-  const payload = createCompactLotPayload(lot)
-  const json = JSON.stringify(payload)
-  const urlPayloadBytes = new TextEncoder().encode(url).length + 1
-  const textPayloadBytes = new TextEncoder().encode(json).length + 3
-  const estimatedBytes = urlPayloadBytes + textPayloadBytes + 8
-  if (estimatedBytes > NTAG213_APPROXIMATE_CAPACITY) {
-    throw new NfcServiceError(
-      `O conteúdo estimado tem ${estimatedBytes} bytes e pode exceder os ~${NTAG213_APPROXIMATE_CAPACITY} bytes do NTAG213.`,
-      'TOO_LARGE',
-    )
-  }
-  return {
-    url,
-    payload,
-    records: [
-      { recordType: 'url' as const, data: url },
-      { recordType: 'text' as const, data: json },
-    ],
-  }
-}
-
 export async function writeLotToNfc(lot: Lot, signal?: AbortSignal): Promise<NfcWriteResult> {
   const readerConstructor = getReaderConstructor()
-  const message = getLotNdefMessage(lot)
   const tag = await scanForOneTag(readerConstructor, signal)
   if (!tag.uid) {
     throw new NfcServiceError(
-      'A etiqueta foi detectada, mas o navegador não disponibilizou o UID físico. Não é possível vinculá-la com segurança.',
+      'A Tag NFC foi detectada, mas o navegador não disponibilizou o UID físico.',
       'UID_UNAVAILABLE',
     )
   }
+
+  const uid = normalizeUid(tag.uid)
+  const signature = await signNfcPassport(createPassportInput(lot, uid))
+  const passportUri = createSignedPassportUri({
+    id: lot.id,
+    u: uid,
+    t: lot.timestampOrigem,
+    a: createPassportInput(lot, uid).statusAmbiental,
+    sig: signature,
+  })
+  ensureNdefCapacity(passportUri)
   try {
-    await new readerConstructor().write({ records: message.records }, { signal })
+    await new readerConstructor().write({
+      records: [{ recordType: 'url', data: passportUri }],
+    }, { signal })
   } catch (error) {
     throw translateNfcError(error, 'gravação')
   }
-  return { uid: normalizeUid(tag.uid), payload: message.payload, url: message.url, simulated: false }
+  return { uid, signature, passportUri, simulated: false }
 }
 
 export async function readLotFromNfc(signal?: AbortSignal): Promise<NfcReadResult> {
   const tag = await scanForOneTag(getReaderConstructor(), signal)
-  const payloadRecord = tag.records.find((record) => record.recordType === 'text')
-  const urlRecord = tag.records.find((record) => record.recordType === 'url' || record.recordType === 'absolute-url')
-  const payload = payloadRecord ? parseCompactPayload(decodeRecord(payloadRecord)) : null
-  const url = urlRecord ? decodeUrlRecord(urlRecord) : null
-  return { uid: tag.uid ? normalizeUid(tag.uid) : null, payload, url, simulated: false }
-}
-
-export function simulateLotWrite(lot: Lot): NfcWriteResult {
-  const message = getLotNdefMessage(lot)
-  const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()
-    : Math.random().toString(16).slice(2, 10).toUpperCase()
+  const uriRecord = tag.records.find((record) => record.recordType === 'url' || record.recordType === 'absolute-url')
+  const passportUri = uriRecord ? decodeUrlRecord(uriRecord) : null
   return {
-    uid: `SIM-${randomPart}`,
-    payload: message.payload,
-    url: message.url,
-    simulated: true,
+    uid: tag.uid ? normalizeUid(tag.uid) : null,
+    passportUri,
+    params: passportUri ? parseSignedPassportUri(passportUri) : null,
+    simulated: false,
   }
 }
 
-export function simulateLotRead(lot: Lot): NfcReadResult {
-  const message = getLotNdefMessage(lot)
-  const uid = lot.tagUid?.startsWith('SIM-') ? lot.tagUid : `SIM-SEM-VINCULO-${lot.id}`
-  return { uid, payload: message.payload, url: message.url, simulated: true }
+export async function simulateLotWrite(lot: Lot): Promise<NfcWriteResult> {
+  const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()
+    : Math.random().toString(16).slice(2, 10).toUpperCase()
+  const uid = `SIM-${randomPart}`
+  const input = createPassportInput(lot, uid)
+  const signature = await signNfcPassport(input)
+  const passportUri = createSignedPassportUri({
+    id: lot.id,
+    u: uid,
+    t: lot.timestampOrigem,
+    a: input.statusAmbiental,
+    sig: signature,
+  })
+  ensureNdefCapacity(passportUri)
+  return { uid, signature, passportUri, simulated: true }
+}
+
+export function simulatePassportRead(lot: Lot, scenario: SimulationScenario): NfcReadResult {
+  if (!lot.tagUid || !lot.tagPassportUri) {
+    throw new NfcServiceError('Grave primeiro uma Tag NFC de Rastreabilidade para este lote.', 'NO_PASSPORT')
+  }
+  const uid = scenario === 'CLONE'
+    ? `SIM-CLONE-${normalizeUid(lot.tagUid).slice(-8)}`
+    : lot.tagUid
+  return {
+    uid,
+    passportUri: lot.tagPassportUri,
+    params: parseSignedPassportUri(lot.tagPassportUri),
+    simulated: true,
+    scenario,
+  }
+}
+
+function ensureNdefCapacity(uri: string) {
+  const estimatedBytes = utf8Length(uri) + 2
+  if (estimatedBytes > NTAG213_APPROXIMATE_CAPACITY) {
+    throw new NfcServiceError(
+      `O Passaporte Digital ocupa cerca de ${estimatedBytes} bytes, acima dos ~${NTAG213_APPROXIMATE_CAPACITY} bytes estimados para NTAG213.`,
+      'TOO_LARGE',
+    )
+  }
 }
 
 function getReaderConstructor(): NonNullable<Window['NDEFReader']> {
@@ -193,7 +201,7 @@ function scanForOneTag(readerConstructor: NonNullable<Window['NDEFReader']>, sig
       }))
     }
     const onReadingError = () => finish(() => reject(new NfcServiceError(
-      'Não foi possível ler a etiqueta. Mantenha-a junto ao celular e tente novamente.',
+      'Não foi possível ler a Tag NFC. Mantenha-a junto ao celular e tente novamente.',
       'TAG_ERROR',
     )))
     const onAbort = () => finish(() => reject(new NfcServiceError('Operação NFC cancelada.', 'CANCELLED')))
@@ -202,39 +210,6 @@ function scanForOneTag(readerConstructor: NonNullable<Window['NDEFReader']>, sig
     signal?.addEventListener('abort', onAbort, { once: true })
     reader.scan({ signal }).catch((error: unknown) => finish(() => reject(translateNfcError(error, 'leitura'))))
   })
-}
-
-function parseCompactPayload(value: string): CompactLotPayload | null {
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!parsed || typeof parsed !== 'object') return null
-    const candidate = parsed as Record<string, unknown>
-    if (
-      typeof candidate.id !== 'string'
-      || typeof candidate.esp !== 'string'
-      || typeof candidate.loc !== 'string'
-      || typeof candidate.ts !== 'number'
-      || typeof candidate.amb !== 'string'
-    ) return null
-    return {
-      id: candidate.id,
-      esp: candidate.esp,
-      loc: candidate.loc,
-      ts: candidate.ts,
-      amb: candidate.amb,
-    }
-  } catch {
-    return null
-  }
-}
-
-function decodeRecord(record: NdefRecordLike): string {
-  if (!record.data) return ''
-  const bytes = new Uint8Array(record.data.buffer, record.data.byteOffset, record.data.byteLength)
-  if (bytes.length > 1 && bytes[0] <= 0x3f && bytes.length > bytes[0] + 1) {
-    return new TextDecoder().decode(bytes.subarray(1 + (bytes[0] & 0x3f)))
-  }
-  return new TextDecoder().decode(bytes)
 }
 
 function decodeUrlRecord(record: NdefRecordLike): string {
@@ -249,22 +224,32 @@ function decodeUrlRecord(record: NdefRecordLike): string {
     'btgoep://', 'tcpobex://', 'irdaobex://', 'file://', 'urn:epc:id:',
     'urn:epc:tag:', 'urn:epc:pat:', 'urn:epc:raw:', 'urn:epc:', 'urn:nfc:',
   ]
-  return `${prefixes[bytes[0]] ?? ''}${new TextDecoder().decode(bytes.subarray(1))}`
+  return `${prefixes[bytes[0]] ?? ''}${decodeUtf8(bytes.subarray(1))}`
 }
 
-function speciesCode(species: string): string {
-  const normalized = species.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  const knownCodes: Record<string, string> = {
-    'mexilhao-marrom': 'mex',
-    'robalo-flecha': 'rob',
-    'camarao-rosa': 'cam',
-    'corvina fresca': 'cor',
+function utf8Length(value: string): number {
+  return utf8Bytes(value).length
+}
+
+function utf8Bytes(value: string): Uint8Array {
+  const encoded = encodeURIComponent(value)
+  const bytes: number[] = []
+  for (let index = 0; index < encoded.length; index += 1) {
+    if (encoded[index] === '%') {
+      bytes.push(Number.parseInt(encoded.slice(index + 1, index + 3), 16))
+      index += 2
+    } else {
+      bytes.push(encoded.charCodeAt(index))
+    }
   }
-  return knownCodes[normalized] ?? (normalized.replace(/[^a-z0-9]/g, '').slice(0, 3) || 'esp')
+  return new Uint8Array(bytes)
 }
 
-function normalizeUid(uid: string): string {
-  return uid.replace(/[\s:-]/g, '').toUpperCase()
+function decodeUtf8(bytes: Uint8Array): string {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(bytes)
+  let encoded = ''
+  for (const byte of bytes) encoded += `%${byte.toString(16).padStart(2, '0')}`
+  return decodeURIComponent(encoded)
 }
 
 function translateNfcError(error: unknown, operation: 'leitura' | 'gravação'): NfcServiceError {
@@ -272,19 +257,19 @@ function translateNfcError(error: unknown, operation: 'leitura' | 'gravação'):
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
   if (errorName === 'AbortError') return new NfcServiceError('Operação NFC cancelada.', 'CANCELLED')
   if (errorName === 'NoSpaceError' || message.includes('no space') || message.includes('memory')) {
-    return new NfcServiceError('Memória insuficiente na etiqueta. O NTAG213 dispõe de cerca de 137 bytes; tente uma etiqueta NTAG215/216.', 'TOO_LARGE')
+    return new NfcServiceError('Memória insuficiente na Tag NFC. Tente uma tag NTAG215/216.', 'TOO_LARGE')
   }
   if (message.includes('read-only') || message.includes('readonly') || message.includes('locked')) {
-    return new NfcServiceError('Esta etiqueta está bloqueada ou é somente leitura.', 'TAG_ERROR')
+    return new NfcServiceError('Esta Tag NFC está bloqueada ou somente leitura.', 'TAG_ERROR')
   }
   if (errorName === 'NotAllowedError' || errorName === 'NotSupportedError') {
     return new NfcServiceError('NFC desativado, permissão negada ou navegador sem suporte. Ative o NFC e permita o acesso no navegador.', 'UNAVAILABLE')
   }
   if (errorName === 'NetworkError' || errorName === 'NotReadableError') {
-    return new NfcServiceError(`A etiqueta se afastou ou não pôde concluir a ${operation}. Mantenha o celular junto à etiqueta e tente novamente.`, 'TAG_ERROR')
+    return new NfcServiceError(`A Tag NFC se afastou ou não concluiu a ${operation}. Mantenha o celular junto e tente novamente.`, 'TAG_ERROR')
   }
   return new NfcServiceError(
-    error instanceof Error ? error.message : `Falha na ${operation} NFC. Verifique a etiqueta e tente novamente.`,
+    error instanceof Error ? error.message : `Falha na ${operation} NFC. Verifique a tag e tente novamente.`,
     'TAG_ERROR',
   )
 }

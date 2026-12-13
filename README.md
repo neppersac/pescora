@@ -1,6 +1,6 @@
-# Da Água à Sua Mesa — Selo Digital de Procedência do Pescado
+# Da Água à Sua Mesa — Passaporte Digital e Rastreabilidade do Pescado
 
-MVP de rastreabilidade e venda direta desenvolvido pela **Equipe Santa Cruz** (Niterói-RJ) para o **Inova Hack Rio**. Aplicação React + TypeScript, mobile-first e offline-first, sem backend: os registros de lotes ficam no `localStorage` do navegador.
+MVP de rastreabilidade e venda direta desenvolvido pela **Equipe Maré Arariboia** (Niterói-RJ) para o **InovaHack Rio**. Aplicação React + TypeScript, mobile-first e offline-first, sem backend: os registros de lotes ficam no `localStorage` do navegador.
 
 ## Executar localmente
 
@@ -21,13 +21,44 @@ Abra no próprio computador o endereço mostrado pelo Vite. Para apresentar em u
 
 - Vitrine filtrável dos quatro lotes simulados de Niterói.
 - Cadastro em etapas com geolocalização e coordenadas locais de fallback.
-- Página de selo com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
+- Página do Passaporte Digital com QR Code, hash demonstrativo, conservação e mapa OpenStreetMap.
 - Solicitação demonstrativa de contato B2B e persistência de reserva.
+- Gravação/leitura de etiquetas NDEF pelo Web NFC no Chrome para Android, com simulação de UID no fluxo do lote e confirmação local de entrega.
 - Painel de impacto e pesquisa piloto (n = 6); indicadores de água apresentados como ilustrativos.
 - Manifesto, ícone e service worker para instalação e cache básico do app shell.
 - Rotas com `HashRouter`, compatíveis com hospedagem estática.
 
 Os dados da pesquisa e do monitoramento ambiental são informados como demonstrativos; não substituem laudos oficiais ou uma integração com INEA/MAPA. O QR Code leva um snapshot do lote para permitir verificar o registro em outro aparelho sem backend. Para abri-lo, esse aparelho ainda precisa alcançar o endereço da aplicação (na apresentação, mesma rede Wi-Fi); reservas e novos registros continuam locais e não sincronizam entre dispositivos.
+
+## NFC e etiquetas NTAG
+
+O projeto atual é uma aplicação React para navegador, sem projeto React Native, `AndroidManifest.xml` ou `Info.plist`. A integração usa Web NFC no Chrome para Android; requer aparelho com NFC, permissão do navegador e origem HTTPS (ou `localhost`). Emulador, desktop e navegadores sem Web NFC podem usar os cenários de demonstração. UIDs com prefixo `SIM-` não identificam uma etiqueta física.
+
+A Tag NFC de Rastreabilidade contém uma URI no formato `https://marearariboia.app/passaporte?id=...&u=...&t=...&a=...&sig=...`. `sig` é um HMAC-SHA256 truncado para 16 caracteres Base64URL. O serviço tenta Web Crypto API e tem implementação TypeScript de fallback. A URI é estimada contra o limite aproximado de 137 bytes; o espaço real depende da tag e do NDEF gravado.
+
+**Limite de segurança desta demonstração:** `EXPO_PUBLIC_TRACE_SECRET` e `VITE_TRACE_SECRET` são incorporadas ao JavaScript do cliente e podem ser extraídas. O fallback também é público. Portanto, HMAC local permite demonstrar assinatura, divergência de UID e reuso, mas não impede falsificação em produção. NTAG213/215/216 não fornecem autenticação criptográfica de originalidade pelo UID; `PWD_AUTH` não substitui autenticação criptográfica. Para segurança de produção, a chave e a verificação devem ficar no servidor e a Tag NFC deve suportar autenticação criptográfica com chave protegida no backend.
+
+Os lotes, UIDs, assinatura, URI, status e comprovantes ficam no `localStorage` deste navegador. O QR/snapshot pode transportar os dados do lote para outro aparelho, mas não há backend para sincronizar atualizações e confirmar recebimento entre dispositivos.
+
+### Permissões para uma futura build React Native
+
+Esses arquivos nativos não existem neste repositório e os trechos abaixo são instruções para a integração nativa, não arquivos aplicados ao build web.
+
+No `android/app/src/main/AndroidManifest.xml`, dentro de `<manifest>` e fora de `<application>`:
+
+```xml
+<uses-permission android:name="android.permission.NFC" />
+<uses-feature android:name="android.hardware.nfc" android:required="false" />
+```
+
+No `ios/<NomeDoApp>/Info.plist`, dentro do dicionário raiz:
+
+```xml
+<key>NFCReaderUsageDescription</key>
+<string>Usamos NFC para ler e gravar o Passaporte Digital de procedência dos lotes de pescado.</string>
+```
+
+Para Core NFC no iOS, a build também precisa da capability **Near Field Communication Tag Reading** e do entitlement `com.apple.developer.nfc.readersession.formats` com `NDEF`, além da configuração exigida pela versão do `react-native-nfc-manager`. A implementação nativa com `react-native-nfc-manager` exige migrar/criar um app React Native; instalar o pacote neste projeto Vite não habilitaria NFC nativo.
 
 ## Build e prévia
 

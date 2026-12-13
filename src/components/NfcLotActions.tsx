@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, Check, LoaderCircle, LockKeyhole, Nfc, PackageCheck, ShieldAlert, X } from 'lucide-react'
-import type { Lot } from '../data/mockData'
+import { environmentalData, type Lot } from '../data/mockData'
+import {
+  PASSPORT_DEMO_NOTICE,
+  verifyNfcPassport,
+  type PassportVerification,
+} from '../services/cryptoTraceService'
 import {
   getNfcAvailability,
   NfcServiceError,
   readLotFromNfc,
-  simulateLotRead,
+  simulatePassportRead,
   simulateLotWrite,
   writeLotToNfc,
   type NfcReadResult,
+  type SimulationScenario,
 } from '../services/nfcService'
 
 type Props = {
@@ -22,17 +28,14 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [readResult, setReadResult] = useState<NfcReadResult | null>(null)
+  const [verification, setVerification] = useState<PassportVerification | null>(null)
   const [buyer, setBuyer] = useState('')
   const [receiptDone, setReceiptDone] = useState(false)
   const [locationNote, setLocationNote] = useState('')
   const operation = useRef<AbortController | null>(null)
   const availability = getNfcAvailability()
-  const isVerified = Boolean(
-    readResult?.payload?.id === lot.id
-    && readResult.uid
-    && lot.tagUid
-    && readResult.uid.toUpperCase() === lot.tagUid.toUpperCase(),
-  )
+  const authenticated = verification?.status === 'AUTHENTIC'
+  const canWrite = lot.status === 'COLETADO' || !lot.tagPassportUri
 
   useEffect(() => () => operation.current?.abort(), [])
 
@@ -44,6 +47,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
   const openDelivery = () => {
     setError('')
     setReadResult(null)
+    setVerification(null)
     setReceiptDone(false)
     setLocationNote('')
     setDeliveryOpen(true)
@@ -56,16 +60,18 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
     operation.current = controller
     try {
       const result = simulated
-        ? simulateLotWrite(lot)
+        ? await simulateLotWrite(lot)
         : await writeLotToNfc(lot, controller.signal)
       onUpdateLot({
         ...lot,
         tagUid: result.uid,
+        tagSignature: result.signature,
+        tagPassportUri: result.passportUri,
         status: 'EM_TRANSITO',
       })
     } catch (caught) {
       if (!(caught instanceof NfcServiceError && caught.code === 'CANCELLED')) {
-        setError(caught instanceof Error ? caught.message : 'Não foi possível gravar a etiqueta NFC.')
+        setError(caught instanceof Error ? caught.message : 'Não foi possível gravar o Passaporte Digital.')
       }
     } finally {
       operation.current = null
@@ -73,25 +79,36 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
     }
   }
 
-  const runRead = async (simulated: boolean) => {
+  const runPhysicalRead = async () => {
+    await runRead(async (signal) => readLotFromNfc(signal))
+  }
+
+  const runSimulatedRead = async (scenario: SimulationScenario) => {
+    await runRead(async () => simulatePassportRead(lot, scenario), scenario)
+  }
+
+  const runRead = async (
+    read: (signal?: AbortSignal) => Promise<NfcReadResult> | NfcReadResult,
+    scenario?: SimulationScenario,
+  ) => {
     setBusy(true)
     setError('')
     setReadResult(null)
+    setVerification(null)
     const controller = new AbortController()
     operation.current = controller
     try {
-      const result = simulated ? simulateLotRead(lot) : await readLotFromNfc(controller.signal)
+      const result = await read(controller.signal)
+      const verificationLot = scenario === 'REUSE' && lot.status !== 'ENTREGUE'
+        ? { ...lot, status: 'ENTREGUE' as const, timestampEntrega: new Date().toISOString() }
+        : lot
+      const resultStatus = await verifyNfcPassport(result.uid, result.params, verificationLot)
       setReadResult(result)
-      if (!result.payload) {
-        setError('A etiqueta foi detectada, mas não contém um registro NDEF de lote válido.')
-      } else if (result.payload.id !== lot.id) {
-        setError('Alerta: Etiqueta não corresponde ao lote registrado.')
-      } else if (!result.uid || !lot.tagUid || result.uid.toUpperCase() !== lot.tagUid.toUpperCase()) {
-        setError('Alerta: Etiqueta não corresponde ao lote registrado. O UID físico diverge ou não foi vinculado na origem.')
-      }
+      setVerification(resultStatus)
+      if (resultStatus.status === 'CLONE_DETECTED') setError(resultStatus.message)
     } catch (caught) {
       if (!(caught instanceof NfcServiceError && caught.code === 'CANCELLED')) {
-        setError(caught instanceof Error ? caught.message : 'Não foi possível ler a etiqueta NFC.')
+        setError(caught instanceof Error ? caught.message : 'Não foi possível validar o Passaporte Digital.')
       }
     } finally {
       operation.current = null
@@ -100,7 +117,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
   }
 
   const confirmDelivery = async () => {
-    if (!isVerified || !buyer.trim()) return
+    if (!authenticated || !buyer.trim()) return
     setBusy(true)
     const timestampEntrega = new Date().toISOString()
     const deliveryCoordinates = await getCurrentCoordinates()
@@ -122,56 +139,58 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
     <div className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-navy"><Nfc size={18} className="text-aqua" /> Rastreabilidade NFC</div>
+          <div className="flex items-center gap-2 text-sm font-extrabold text-navy"><Nfc size={18} className="text-aqua" /> Tag NFC de Rastreabilidade</div>
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lot.status === 'ENTREGUE' ? 'bg-emerald-100 text-emerald-800' : lot.status === 'EM_TRANSITO' ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-700'}`}>{lot.status.replace('_', ' ')}</span>
         </div>
         <p className="mt-1 text-xs leading-5 text-slate-500">
-          {lot.tagUid ? `UID vinculado: ${lot.tagUid}` : 'Este lote ainda não tem uma etiqueta NFC vinculada.'}
+          {lot.tagUid ? `UID vinculado: ${lot.tagUid}` : 'Este lote ainda não tem uma Tag NFC de Rastreabilidade vinculada.'}
         </p>
       </div>
       <button
         type="button"
         onClick={openWrite}
-        disabled={lot.status !== 'COLETADO'}
+        disabled={!canWrite}
         className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-navy px-4 text-sm font-bold text-white hover:bg-aqua disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Nfc size={17} /> Gravar na Etiqueta NFC
+        <Nfc size={17} /> Gravar Passaporte Digital na Tag NFC
       </button>
       <button
         type="button"
         onClick={openDelivery}
-        disabled={!lot.tagUid || lot.status === 'COLETADO'}
+        disabled={!lot.tagUid}
         className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-aqua bg-white px-4 text-sm font-bold text-aqua hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <PackageCheck size={17} /> Ler Etiqueta NFC da Entrega
+        <PackageCheck size={17} /> Validar Cadeia de Custódia
       </button>
       <p className="text-[10px] leading-4 text-slate-500 sm:col-span-2">
-        {availability.message} A verificação pelo UID identifica a etiqueta, mas não é uma assinatura criptográfica contra clonagem.
+        {availability.message} {PASSPORT_DEMO_NOTICE}
       </p>
 
-      {writeOpen && <Modal title="Gravar etiqueta NFC" onClose={() => { operation.current?.abort(); setWriteOpen(false) }}>
+      {writeOpen && <Modal title="Gravar Passaporte Digital" onClose={() => { operation.current?.abort(); setWriteOpen(false) }}>
         <div className="space-y-4">
           <div className="rounded-xl bg-teal-50 p-4 text-center">
             <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-white text-aqua"><Nfc size={25} /></div>
-            <p className="text-sm font-bold text-navy">Aproxime o celular da etiqueta adesiva na caixa...</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">Mantenha a etiqueta próxima até a confirmação. Serão gravados o link do lote e os dados compactos de origem.</p>
+            <p className="text-sm font-bold text-navy">Aproxime o celular da Tag NFC de Rastreabilidade...</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">O UID físico será lido antes de gerar o HMAC e gravar a URI assinada.</p>
           </div>
           {error && <ErrorMessage>{error}</ErrorMessage>}
-          {lot.status === 'EM_TRANSITO' && lot.tagUid && <div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800"><Check size={15} className="mr-1 inline" /> Etiqueta vinculada · UID {lot.tagUid}</div>}
+          {lot.tagPassportUri && <div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
+            <Check size={15} className="mr-1 inline" /> Passaporte Digital vinculado · UID {lot.tagUid} · HMAC {lot.tagSignature}
+          </div>}
           <button type="button" disabled={busy} onClick={() => void runWrite(false)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-aqua px-4 text-sm font-bold text-white disabled:opacity-50">
-            {busy ? <><LoaderCircle className="animate-spin" size={17} /> Aguardando etiqueta...</> : <><Nfc size={17} /> Iniciar gravação NFC</>}
+            {busy ? <><LoaderCircle className="animate-spin" size={17} /> Aguardando Tag NFC...</> : <><Nfc size={17} /> Iniciar gravação NFC</>}
           </button>
-          {busy && <button type="button" onClick={() => operation.current?.abort()} className="w-full text-xs font-semibold text-slate-500 underline">Cancelar leitura</button>}
+          {busy && <button type="button" onClick={() => operation.current?.abort()} className="w-full text-xs font-semibold text-slate-500 underline">Cancelar operação</button>}
           <button type="button" disabled={busy} onClick={() => void runWrite(true)} className="mx-auto block text-[11px] font-semibold text-slate-400 underline decoration-dotted underline-offset-2 disabled:opacity-50">
             Simular gravação (emulador / bancada)
           </button>
         </div>
       </Modal>}
 
-      {deliveryOpen && <Modal title="Validar entrega" onClose={() => { operation.current?.abort(); setDeliveryOpen(false) }}>
+      {deliveryOpen && <Modal title="Verificar Passaporte Digital" onClose={() => { operation.current?.abort(); setDeliveryOpen(false) }}>
         {receiptDone ? <div className="space-y-4 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check size={28} /></span>
-          <h3 className="text-lg font-extrabold text-emerald-800">Comprovante digital concluído</h3>
+          <h3 className="text-lg font-extrabold text-emerald-800">Cadeia de Custódia Verificada</h3>
           <div className="rounded-xl bg-slate-50 p-4 text-left text-xs leading-6 text-slate-700">
             <p><b>Lote:</b> {lot.id} · {lot.species}</p>
             <p><b>Recebido por:</b> {lot.confirmadoPor}</p>
@@ -181,42 +200,60 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
           </div>
           <button type="button" onClick={() => setDeliveryOpen(false)} className="min-h-11 w-full rounded-xl bg-navy font-bold text-white">Concluir</button>
         </div> : <div className="space-y-4">
-          {lot.status === 'ENTREGUE' ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Esta entrega já foi confirmada{lot.confirmadoPor ? ` por ${lot.confirmadoPor}` : ''}.</div> : <>
-            <div className="rounded-xl bg-canvas p-3 text-xs leading-5 text-slate-600">
-              Aproxime o celular da etiqueta para comparar o NDEF e o UID físico com o cadastro de origem.
-              <span className="mt-1 block font-semibold text-navy">{availability.message}</span>
+          {lot.status === 'ENTREGUE' && <ReplayMessage deliveredAt={lot.timestampEntrega} />}
+          <div className="rounded-xl bg-canvas p-3 text-xs leading-5 text-slate-600">
+            Aproxime a Tag NFC para comparar UID, assinatura HMAC e registro local do lote.
+            <span className="mt-1 block font-semibold text-navy">{availability.message}</span>
+          </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] leading-4 text-amber-900">{PASSPORT_DEMO_NOTICE}</div>
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+          {verification?.status === 'AUTHENTIC' && readResult && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-800"><BadgeCheck size={19} /> {readResult.simulated ? 'HMAC válido — demonstração' : 'Tag NFC Autêntica — Cadeia de Custódia Verificada'}</div>
+            <p className="mt-2 text-[10px] font-bold text-amber-800">Verificação no cliente: não comprova resistência a clonagem em produção.</p>
+            <p className="mt-2 text-xs text-emerald-800">{lot.species} · {lot.producer}</p>
+            <p className="text-xs text-emerald-800">Colônia {lot.colony} · {lot.locationName}</p>
+            <p className="mt-1 text-xs text-emerald-800">Origem: {formatDate(lot.timestampOrigem)} · Água: {lot.waterStatus}</p>
+            <p className="text-xs text-emerald-800">Ambiente: {environmentalData.waterTemperature} · salinidade {environmentalData.salinity}</p>
+            <p className="mt-2 text-[10px] text-emerald-700">UID: {partialUid(verification.physicalTagUid)} · HMAC: {verification.signature}</p>
+          </div>}
+          {verification?.status === 'CLONE_DETECTED' && <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
+            <div className="flex items-center gap-2 text-sm font-extrabold"><ShieldAlert size={19} /> Possível Clonagem ou Adulteração Detectada</div>
+            <p className="mt-2 text-xs leading-5">{verification.message}. A assinatura não corresponde ao UID físico lido; o recebimento está bloqueado.</p>
+            {verification.signature && <p className="mt-2 break-all font-mono text-[10px]">HMAC encontrado: {verification.signature}</p>}
+          </div>}
+          {verification?.status === 'ALREADY_DELIVERED' && <ReplayMessage deliveredAt={verification.deliveredAt} />}
+
+          <button type="button" disabled={busy} onClick={() => void runPhysicalRead()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-aqua px-4 text-sm font-bold text-white disabled:opacity-50">
+            {busy ? <><LoaderCircle className="animate-spin" size={17} /> Validando Tag NFC...</> : <><Nfc size={17} /> Ler Tag NFC agora</>}
+          </button>
+          {busy && <button type="button" onClick={() => operation.current?.abort()} className="w-full text-xs font-semibold text-slate-500 underline">Cancelar leitura</button>}
+          {lot.tagPassportUri && <div className="space-y-2 border-t border-slate-200 pt-3">
+            <p className="text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">Cenários de demonstração</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('AUTHENTIC')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-[10px] font-bold text-emerald-800 disabled:opacity-50">Leitura válida</button>
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('CLONE')} className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[10px] font-bold text-rose-800 disabled:opacity-50">Simular clonagem</button>
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('REUSE')} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-[10px] font-bold text-amber-800 disabled:opacity-50">Simular reuso</button>
             </div>
-            {error && <ErrorMessage>{error}</ErrorMessage>}
-            {readResult && isVerified && <div className={`rounded-xl border p-4 ${readResult.simulated ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-              <div className={`flex items-center gap-2 text-sm font-extrabold ${readResult.simulated ? 'text-amber-800' : 'text-emerald-800'}`}>
-                <BadgeCheck size={19} /> {readResult.simulated ? 'Simulação NFC — Vínculo demonstrado' : 'Selo NFC Autêntico — Origem Verificada'}
-              </div>
-              <p className={`mt-1 text-xs ${readResult.simulated ? 'text-amber-800' : 'text-emerald-800'}`}>{lot.species} · {lot.producer}</p>
-              <p className={`text-xs ${readResult.simulated ? 'text-amber-800' : 'text-emerald-800'}`}>{lot.locationName} · {formatDate(lot.timestampOrigem)}</p>
-              <p className={`mt-1 text-xs ${readResult.simulated ? 'text-amber-800' : 'text-emerald-800'}`}>Água: {lot.waterStatus} · conservação: {lot.temperature}</p>
-              <p className={`mt-1 text-[10px] ${readResult.simulated ? 'text-amber-700' : 'text-emerald-700'}`}>UID: {readResult.uid}</p>
-              {readResult.simulated && <p className="mt-2 text-[10px] font-semibold text-amber-800">Demonstração: nenhuma etiqueta física foi lida.</p>}
-            </div>}
-            <button type="button" disabled={busy} onClick={() => void runRead(false)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-aqua px-4 text-sm font-bold text-white disabled:opacity-50">
-              {busy ? <><LoaderCircle className="animate-spin" size={17} /> Lendo etiqueta...</> : <><Nfc size={17} /> Ler etiqueta NFC agora</>}
+          </div>}
+          {authenticated && <>
+            <label className="block text-xs font-bold text-slate-700">Nome do comprador / restaurante
+              <input value={buyer} onChange={(event) => setBuyer(event.target.value)} className="input mt-2" placeholder="Ex.: Restaurante Maré Alta" />
+            </label>
+            <button type="button" disabled={busy || !buyer.trim()} onClick={() => void confirmDelivery()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <LockKeyhole size={17} /> Confirmar Recebimento e Encerrar Lote
             </button>
-            {busy && <button type="button" onClick={() => operation.current?.abort()} className="w-full text-xs font-semibold text-slate-500 underline">Cancelar leitura</button>}
-            <button type="button" disabled={busy} onClick={() => void runRead(true)} className="mx-auto block text-[11px] font-semibold text-slate-400 underline decoration-dotted underline-offset-2 disabled:opacity-50">
-              Simular leitura (bancada)
-            </button>
-            {isVerified && <>
-              <label className="block text-xs font-bold text-slate-700">Nome do comprador / restaurante
-                <input value={buyer} onChange={(event) => setBuyer(event.target.value)} className="input mt-2" placeholder="Ex.: Restaurante Maré Alta" />
-              </label>
-              <button type="button" disabled={busy || !buyer.trim()} onClick={() => void confirmDelivery()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
-                <LockKeyhole size={17} /> Confirmar Entrega
-              </button>
-            </>}
           </>}
         </div>}
       </Modal>}
     </div>
   )
+}
+
+function ReplayMessage({ deliveredAt }: { deliveredAt: string | null }) {
+  return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+    <div className="flex items-center gap-2 text-sm font-extrabold"><PackageCheck size={18} /> ALREADY_DELIVERED · Reuso detectado</div>
+    <p className="mt-2 text-xs leading-5">Alerta de Reuso: este Passaporte Digital já teve recebimento confirmado{deliveredAt ? ` em ${formatDate(deliveredAt)}` : ''}.</p>
+  </div>
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
@@ -230,6 +267,10 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 function ErrorMessage({ children }: { children: React.ReactNode }) {
   return <div role="alert" className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-800"><ShieldAlert className="mt-0.5 shrink-0" size={16} />{children}</div>
+}
+
+function partialUid(uid: string): string {
+  return uid.length > 8 ? `••••${uid.slice(-8)}` : uid
 }
 
 function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number } | null> {
