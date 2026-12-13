@@ -11,10 +11,11 @@ import {
 import {
   getNfcAvailability,
   NfcServiceError,
-  readLotFromNfc,
+  readAndVerifyNtag215,
   simulatePassportRead,
   simulateLotWrite,
-  writeLotToNfc,
+  writeNtag215Batch,
+  NTAG215_USER_CAPACITY,
   type NfcReadResult,
   type SimulationScenario,
 } from '../services/nfcService'
@@ -31,6 +32,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
   const [error, setError] = useState('')
   const [readResult, setReadResult] = useState<NfcReadResult | null>(null)
   const [verification, setVerification] = useState<PassportVerification | null>(null)
+  const [writeBytes, setWriteBytes] = useState<number | null>(null)
   const [buyer, setBuyer] = useState('')
   const [receiptDone, setReceiptDone] = useState(false)
   const [locationNote, setLocationNote] = useState('')
@@ -46,6 +48,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
 
   const openWrite = () => {
     setError('')
+    setWriteBytes(null)
     setWriteOpen(true)
   }
 
@@ -66,7 +69,8 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
     try {
       const result = simulated
         ? await simulateLotWrite(lot)
-        : await writeLotToNfc(lot, controller.signal)
+        : await writeNtag215Batch(lot, controller.signal)
+      setWriteBytes(result.bytesWritten)
       onUpdateLot({
         ...lot,
         tagUid: result.uid,
@@ -85,7 +89,7 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
   }
 
   const runPhysicalRead = async () => {
-    await runRead(async (signal) => readLotFromNfc(signal))
+    await runRead(async (signal) => readAndVerifyNtag215(lot, signal))
   }
 
   const runSimulatedRead = async (scenario: SimulationScenario) => {
@@ -107,7 +111,12 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
       const verificationLot = scenario === 'REUSE' && lot.status !== 'ENTREGUE'
         ? { ...lot, status: 'ENTREGUE' as const, timestampEntrega: new Date().toISOString() }
         : lot
-      const resultStatus = await verifyNfcPassport(result.uid, result.params, verificationLot)
+      const resultStatus = result.verification
+        ?? await verifyNfcPassport(
+          result.uid,
+          { uri: result.params, offline: result.offlinePayload },
+          verificationLot,
+        )
       setReadResult(result)
       setVerification(resultStatus)
       if (resultStatus.status === 'CLONE_DETECTED') setError(resultStatus.message)
@@ -175,12 +184,13 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
         <div className="space-y-4">
           <div className="rounded-xl bg-teal-50 p-4 text-center">
             <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-white text-aqua"><Nfc size={25} /></div>
-            <p className="text-sm font-bold text-navy">Aproxime o celular da Tag NFC de Rastreabilidade...</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">O UID físico será lido antes de gerar o HMAC e gravar a URI assinada.</p>
+            <p className="text-sm font-bold text-navy">Aproxime a etiqueta adesiva NTAG215 da parte traseira do celular e mantenha imóvel até concluir</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">O UID de 7 bytes será vinculado à URI pública e ao registro JSON offline do Passaporte Digital.</p>
           </div>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {lot.tagPassportUri && <div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
-            <Check size={15} className="mr-1 inline" /> Passaporte Digital vinculado · UID {lot.tagUid} · HMAC {lot.tagSignature}
+            <Check size={15} className="mr-1 inline" /> Passaporte Digital vinculado · UID de 7 bytes {lot.tagUid}
+            {writeBytes !== null && <p className="mt-1">Memória estimada: ~{writeBytes} / {NTAG215_USER_CAPACITY} bytes utilizados · ~{NTAG215_USER_CAPACITY - writeBytes} / {NTAG215_USER_CAPACITY} bytes livres no NTAG215.</p>}
           </div>}
           <button type="button" disabled={busy} onClick={() => void runWrite(false)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-aqua px-4 text-sm font-bold text-white disabled:opacity-50">
             {busy ? <><LoaderCircle className="animate-spin" size={17} /> Aguardando Tag NFC...</> : <><Nfc size={17} /> Iniciar gravação NFC</>}
@@ -214,14 +224,14 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] leading-4 text-amber-900">{PASSPORT_DEMO_NOTICE}</div>
           {error && <ErrorMessage>{error}</ErrorMessage>}
-          {verification?.status === 'AUTHENTIC' && readResult && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          {verification?.status === 'AUTHENTIC' && readResult?.offlinePayload && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-800"><BadgeCheck size={19} /> {readResult.simulated ? 'HMAC válido — demonstração' : 'Tag NFC Autêntica — Cadeia de Custódia Verificada'}</div>
             <p className="mt-2 text-[10px] font-bold text-amber-800">Verificação no cliente: não comprova resistência a clonagem em produção.</p>
-            <p className="mt-2 text-xs text-emerald-800">{lot.species} · {lot.producer}</p>
-            <p className="text-xs text-emerald-800">Colônia {lot.colony} · {lot.locationName}</p>
-            <p className="mt-1 text-xs text-emerald-800">Origem: {formatDate(lot.timestampOrigem)} · Água: {lot.waterStatus}</p>
-            <p className="text-xs text-emerald-800">Ambiente: {environmentalData.waterTemperature} · salinidade {environmentalData.salinity}</p>
-            <p className="mt-2 text-[10px] text-emerald-700">UID: {partialUid(verification.physicalTagUid)} · HMAC: {verification.signature}</p>
+          <p className="mt-2 text-xs text-emerald-800">{readResult.offlinePayload.esp} · {readResult.offlinePayload.kg} kg · {readResult.offlinePayload.prod}</p>
+          <p className="text-xs text-emerald-800">Zona {readResult.offlinePayload.zona} · Baía de Guanabara</p>
+          <p className="mt-1 text-xs text-emerald-800">Origem: {formatDate(new Date(readResult.offlinePayload.ts * 1000).toISOString())} · Status ambiental: {readResult.offlinePayload.amb}</p>
+          <p className="text-xs text-emerald-800">Ambiente: {environmentalData.waterTemperature} · salinidade {environmentalData.salinity}</p>
+          <p className="mt-2 text-[10px] text-emerald-700">UID de 7 bytes verificado: {verification.physicalTagUid} · Registro offline: {readResult.bytesRead} / {NTAG215_USER_CAPACITY} bytes</p>
           </div>}
           {verification?.status === 'CLONE_DETECTED' && <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
             <div className="flex items-center gap-2 text-sm font-extrabold"><ShieldAlert size={19} /> Possível Clonagem ou Adulteração Detectada</div>
@@ -237,9 +247,9 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
           {lot.tagPassportUri && <div className="space-y-2 border-t border-slate-200 pt-3">
             <p className="text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">Cenários de demonstração</p>
             <div className="grid gap-2 sm:grid-cols-3">
-              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('AUTHENTIC')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-[10px] font-bold text-emerald-800 disabled:opacity-50">Leitura válida</button>
-              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('CLONE')} className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[10px] font-bold text-rose-800 disabled:opacity-50">Simular clonagem</button>
-              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('REUSE')} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-[10px] font-bold text-amber-800 disabled:opacity-50">Simular reuso</button>
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('AUTHENTIC')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-[10px] font-bold text-emerald-800 disabled:opacity-50">Leitura Autêntica</button>
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('CLONE')} className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[10px] font-bold text-rose-800 disabled:opacity-50">Simular Clonagem (UID divergente)</button>
+              <button type="button" disabled={busy} onClick={() => void runSimulatedRead('REUSE')} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-[10px] font-bold text-amber-800 disabled:opacity-50">Simular Reuso de Lote Entregue</button>
             </div>
           </div>}
           {authenticated && <>
@@ -289,10 +299,6 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 function ErrorMessage({ children }: { children: React.ReactNode }) {
   return <div role="alert" className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-800"><ShieldAlert className="mt-0.5 shrink-0" size={16} />{children}</div>
-}
-
-function partialUid(uid: string): string {
-  return uid.length > 8 ? `••••${uid.slice(-8)}` : uid
 }
 
 function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number } | null> {

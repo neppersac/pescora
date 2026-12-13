@@ -4,26 +4,41 @@ declare const process: { env: { EXPO_PUBLIC_TRACE_SECRET?: string } } | undefine
 declare const __TRACE_SECRET__: string | undefined
 
 const DEMO_ONLY_SECRET = 'mare-arariboia-local-demo-key-do-not-use-in-production'
-const PASSPORT_BASE_URL = 'https://marearariboia.app/passaporte'
-const AUTHENTIC_MESSAGE = 'HMAC compatível — demonstração local da Cadeia de Custódia Verificada'
-const CLONE_MESSAGE = 'Alerta de Clonagem: Assinatura criptográfica incompatível com o chip físico'
+const PASSPORT_BASE_URL = 'https://neppersac.github.io/pescora/#/lote/'
+const AUTHENTIC_MESSAGE = 'HMAC válido — demonstração local da Cadeia de Custódia Verificada'
+const CLONE_MESSAGE = 'UID físico ou assinatura criptográfica incompatível com o Passaporte Digital'
 const REPLAY_MESSAGE = 'Alerta de Reuso: Este Passaporte Digital já teve entrega confirmada anteriormente'
 
 export type NfcPassportInput = {
-  tagUid: string
+  uid7Bytes: string
   loteId: string
   especie: string
   zona: string
-  timestampOrigem: string
+  epochOrigem: number
   statusAmbiental: string
 }
 
 export type NfcPassportParams = {
   id: string
   u: string
-  t: string
-  a: string
   sig: string
+}
+
+export type Ntag215OfflinePayload = {
+  v: '215'
+  id: string
+  esp: string
+  zona: string
+  kg: number
+  prod: string
+  ts: number
+  amb: string
+  sig: string
+}
+
+export type ParsedNtag215Payload = {
+  uri: NfcPassportParams | null
+  offline: Ntag215OfflinePayload | null
 }
 
 export type PassportVerification =
@@ -35,25 +50,28 @@ export const PASSPORT_DEMO_NOTICE = 'Demonstração local: a chave HMAC está no
 
 export function createPassportInput(lot: Lot, tagUid: string): NfcPassportInput {
   return {
-    tagUid: normalizeUid(tagUid),
+    uid7Bytes: normalizeNtag215Uid(tagUid),
     loteId: lot.id,
     especie: lot.species,
     zona: lot.colony,
-    timestampOrigem: lot.timestampOrigem,
+    epochOrigem: toEpochSeconds(lot.timestampOrigem),
     statusAmbiental: getEnvironmentalCode(lot.waterStatus),
   }
 }
 
 export function createCanonicalPassportPayload(input: NfcPassportInput): string {
   const fields = [
-    input.tagUid.toUpperCase(),
+    normalizeNtag215Uid(input.uid7Bytes),
     input.loteId,
     input.especie,
     input.zona,
-    input.timestampOrigem,
+    String(input.epochOrigem),
     input.statusAmbiental,
   ]
-  if (fields.some((field) => !field || field.includes('|') || /[\u0000-\u001f]/.test(field))) {
+  if (
+    !Number.isSafeInteger(input.epochOrigem)
+    || fields.some((field) => !field || field.includes('|') || /[\u0000-\u001f]/.test(field))
+  ) {
     throw new Error('Os dados do Passaporte Digital contêm campos ausentes ou inválidos.')
   }
   return fields.map((field) => field.trim().normalize('NFC')).join('|')
@@ -65,22 +83,43 @@ export async function signNfcPassport(input: NfcPassportInput): Promise<string> 
   return encodeBase64Url(signature.subarray(0, 12))
 }
 
+export async function createNtag215OfflinePayload(lot: Lot, uid7Bytes: string): Promise<Ntag215OfflinePayload> {
+  const input = createPassportInput(lot, uid7Bytes)
+  return {
+    v: '215',
+    id: lot.id,
+    esp: lot.species,
+    zona: lot.colony,
+    kg: lot.weight,
+    prod: lot.producer,
+    ts: input.epochOrigem,
+    amb: input.statusAmbiental,
+    sig: await signNfcPassport(input),
+  }
+}
+
 export function createSignedPassportUri(params: NfcPassportParams): string {
   const query = [
     `id=${encodeURIComponent(params.id)}`,
-    `u=${encodeURIComponent(normalizeUid(params.u))}`,
-    `t=${encodeURIComponent(params.t)}`,
-    `a=${encodeURIComponent(params.a)}`,
+    `u=${encodeURIComponent(normalizeNtag215Uid(params.u))}`,
     `sig=${encodeURIComponent(params.sig)}`,
   ].join('&')
-  return `${PASSPORT_BASE_URL}?${query}`
+  return `${PASSPORT_BASE_URL}${encodeURIComponent(params.id)}?${query}`
 }
 
 export function parseSignedPassportUri(uri: string): NfcPassportParams | null {
-  const prefix = `${PASSPORT_BASE_URL}?`
-  if (!uri.startsWith(prefix)) return null
+  if (!uri.startsWith(PASSPORT_BASE_URL)) return null
+  const route = uri.slice(PASSPORT_BASE_URL.length)
+  const queryStart = route.indexOf('?')
+  if (queryStart < 1) return null
+  let routeId: string
+  try {
+    routeId = decodeURIComponent(route.slice(0, queryStart))
+  } catch {
+    return null
+  }
   const values = new Map<string, string>()
-  for (const pair of uri.slice(prefix.length).split('&')) {
+  for (const pair of route.slice(queryStart + 1).split('&')) {
     const separator = pair.indexOf('=')
     if (separator <= 0) continue
     try {
@@ -92,45 +131,96 @@ export function parseSignedPassportUri(uri: string): NfcPassportParams | null {
   const params = {
     id: values.get('id') ?? '',
     u: values.get('u') ?? '',
-    t: values.get('t') ?? '',
-    a: values.get('a') ?? '',
     sig: values.get('sig') ?? '',
   }
-  return params.id && params.u && params.t && params.a && /^[A-Za-z0-9_-]{16}$/.test(params.sig)
-    ? params
-    : null
+  try {
+    return params.id && params.id === routeId && /^[A-Za-z0-9_-]{16}$/.test(params.sig)
+      ? { ...params, u: normalizeNtag215Uid(params.u) }
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function parseNtag215OfflinePayload(json: string): Ntag215OfflinePayload | null {
+  try {
+    const value: unknown = JSON.parse(json)
+    if (!value || typeof value !== 'object') return null
+    const payload = value as Partial<Ntag215OfflinePayload>
+    return payload.v === '215'
+      && typeof payload.id === 'string' && payload.id.length > 0
+      && typeof payload.esp === 'string' && payload.esp.length > 0
+      && typeof payload.zona === 'string' && payload.zona.length > 0
+      && typeof payload.kg === 'number' && Number.isFinite(payload.kg) && payload.kg > 0
+      && typeof payload.prod === 'string' && payload.prod.length > 0
+      && typeof payload.ts === 'number' && Number.isSafeInteger(payload.ts)
+      && typeof payload.amb === 'string' && payload.amb.length > 0
+      && typeof payload.sig === 'string' && /^[A-Za-z0-9_-]{16}$/.test(payload.sig)
+      ? payload as Ntag215OfflinePayload
+      : null
+  } catch {
+    return null
+  }
 }
 
 export async function verifyNfcPassport(
   physicalTagUid: string | null,
-  params: NfcPassportParams | null,
-  lot: Lot | undefined,
+  parsedPayload: ParsedNtag215Payload | null,
+  lot?: Lot,
 ): Promise<PassportVerification> {
-  if (!physicalTagUid || !params || !lot) {
+  const params = parsedPayload?.uri
+  const offline = parsedPayload?.offline
+  if (!physicalTagUid || !params || !offline) {
     return cloneDetected(physicalTagUid)
   }
 
-  const normalizedPhysicalUid = normalizeUid(physicalTagUid)
-  const normalizedUriUid = normalizeUid(params.u)
+  let normalizedPhysicalUid: string
+  try {
+    normalizedPhysicalUid = normalizeNtag215Uid(physicalTagUid)
+  } catch {
+    return cloneDetected(physicalTagUid, params.sig)
+  }
+  let normalizedLotUid: string | null = null
+  if (lot?.tagUid) {
+    try {
+      normalizedLotUid = normalizeNtag215Uid(lot.tagUid)
+    } catch {
+      return cloneDetected(physicalTagUid, params.sig)
+    }
+  }
   if (
-    normalizedPhysicalUid !== normalizedUriUid
-    || params.id !== lot.id
-    || params.t !== lot.timestampOrigem
-    || params.a !== getEnvironmentalCode(lot.waterStatus)
-    || !lot.tagUid
-    || normalizeUid(lot.tagUid) !== normalizedPhysicalUid
-    || lot.tagSignature !== params.sig
-    || lot.tagPassportUri !== createSignedPassportUri(params)
+    normalizedPhysicalUid !== params.u
+    || params.id !== offline.id
+    || params.sig !== offline.sig
+    || lot && (
+      lot.id !== offline.id
+      || lot.species !== offline.esp
+      || lot.colony !== offline.zona
+      || lot.weight !== offline.kg
+      || lot.producer !== offline.prod
+      || toEpochSeconds(lot.timestampOrigem) !== offline.ts
+      || getEnvironmentalCode(lot.waterStatus) !== offline.amb
+      || normalizedLotUid !== normalizedPhysicalUid
+      || lot.tagSignature !== offline.sig
+      || lot.tagPassportUri !== createSignedPassportUri(params)
+    )
   ) {
     return cloneDetected(physicalTagUid, params.sig)
   }
 
-  const expectedSignature = await signNfcPassport(createPassportInput(lot, normalizedPhysicalUid))
+  const expectedSignature = await signNfcPassport({
+    uid7Bytes: normalizedPhysicalUid,
+    loteId: offline.id,
+    especie: offline.esp,
+    zona: offline.zona,
+    epochOrigem: offline.ts,
+    statusAmbiental: offline.amb,
+  })
   if (!constantTimeEqual(expectedSignature, params.sig)) {
     return cloneDetected(physicalTagUid, params.sig)
   }
 
-  if (lot.status === 'ENTREGUE') {
+  if (lot?.status === 'ENTREGUE') {
     return {
       status: 'ALREADY_DELIVERED',
       message: REPLAY_MESSAGE,
@@ -141,7 +231,7 @@ export async function verifyNfcPassport(
     }
   }
 
-  if (lot.status !== 'EM_TRANSITO') {
+  if (lot && lot.status !== 'EM_TRANSITO') {
     return cloneDetected(physicalTagUid, params.sig)
   }
 
@@ -155,11 +245,25 @@ export async function verifyNfcPassport(
 }
 
 export function normalizeUid(uid: string): string {
-  return uid.replace(/[\s:-]/g, '').toUpperCase()
+  return normalizeNtag215Uid(uid)
+}
+
+export function normalizeNtag215Uid(rawUid: string): string {
+  const normalized = rawUid.replace(/[\s:-]/g, '').toUpperCase()
+  if (!/^[0-9A-F]{14}$/.test(normalized)) {
+    throw new Error('O UID físico precisa ter 7 bytes (14 caracteres hexadecimais).')
+  }
+  return normalized
 }
 
 export function getEnvironmentalCode(waterStatus: string): string {
   return /excelente|própria|monitoramento ok/i.test(waterStatus) ? 'OK' : 'REV'
+}
+
+function toEpochSeconds(timestamp: string): number {
+  const milliseconds = Date.parse(timestamp)
+  if (!Number.isFinite(milliseconds)) throw new Error('A data de origem do lote é inválida.')
+  return Math.floor(milliseconds / 1000)
 }
 
 function cloneDetected(physicalTagUid: string | null, signature?: string): PassportVerification {
@@ -167,7 +271,7 @@ function cloneDetected(physicalTagUid: string | null, signature?: string): Passp
     status: 'CLONE_DETECTED',
     message: CLONE_MESSAGE,
     signature,
-    physicalTagUid: physicalTagUid ? normalizeUid(physicalTagUid) : null,
+    physicalTagUid: physicalTagUid ? physicalTagUid.replace(/[\s:-]/g, '').toUpperCase() : null,
     demoOnly: true,
   }
 }

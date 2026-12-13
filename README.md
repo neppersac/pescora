@@ -38,9 +38,13 @@ As avaliações ficam no `localStorage` do navegador e atualizam a vitrine em te
 
 ## NFC e etiquetas NTAG
 
-O projeto atual é uma aplicação React para navegador, sem projeto React Native, `AndroidManifest.xml` ou `Info.plist`. A integração usa Web NFC no Chrome para Android; requer aparelho com NFC, permissão do navegador e origem HTTPS (ou `localhost`). Emulador, desktop e navegadores sem Web NFC podem usar os cenários de demonstração. UIDs com prefixo `SIM-` não identificam uma etiqueta física.
+O projeto atual é uma aplicação React para navegador, sem projeto React Native, `AndroidManifest.xml` ou `Info.plist`. A integração usa Web NFC no Chrome para Android; requer aparelho com NFC, permissão do navegador e origem HTTPS (ou `localhost`). Emulador, desktop e navegadores sem Web NFC podem usar os cenários de demonstração. UIDs simulados usam 7 bytes em hexadecimal com prefixo `04`.
 
-A Tag NFC de Rastreabilidade contém uma URI no formato `https://marearariboia.app/passaporte?id=...&u=...&t=...&a=...&sig=...`. `sig` é um HMAC-SHA256 truncado para 16 caracteres Base64URL. O serviço tenta Web Crypto API e tem implementação TypeScript de fallback. A URI é estimada contra o limite aproximado de 137 bytes; o espaço real depende da tag e do NDEF gravado.
+A etiqueta NTAG215 recebe dois registros NDEF: uma URI que abre a rota pública do lote em [GitHub Pages](https://neppersac.github.io/pescora/) e um JSON offline com espécie, zona, peso, produtor, horário de origem, status ambiental e assinatura. A URI carrega `id`, `u` (UID de 7 bytes) e `sig`. `sig` é um HMAC-SHA256 truncado para 96 bits e vinculado ao UID, lote, espécie, zona, horário de origem e status ambiental. O serviço tenta Web Crypto API e tem implementação TypeScript de fallback.
+
+A capacidade física de usuário do NTAG215 é 504 bytes; a estimativa de espaço NDEF usado pelo aplicativo é comparada ao limite de 492 bytes. O navegador Web NFC não fornece um campo padronizado para consultar o tamanho máximo da etiqueta, portanto a ocupação exibida é uma estimativa. O aplicativo não grava bloqueios permanentes; a etiqueta permanece regravável para novos lotes.
+
+O registro é local ao navegador, sem backend para sincronizar lotes criados em outro aparelho. A página pública abre a aplicação e os lotes disponíveis naquele dispositivo; a verificação de dados offline é feita pelo segundo registro NDEF.
 
 **Limite de segurança desta demonstração:** `EXPO_PUBLIC_TRACE_SECRET` e `VITE_TRACE_SECRET` são incorporadas ao JavaScript do cliente e podem ser extraídas. O fallback também é público. Portanto, HMAC local permite demonstrar assinatura, divergência de UID e reuso, mas não impede falsificação em produção. NTAG213/215/216 não fornecem autenticação criptográfica de originalidade pelo UID; `PWD_AUTH` não substitui autenticação criptográfica. Para segurança de produção, a chave e a verificação devem ficar no servidor e a Tag NFC deve suportar autenticação criptográfica com chave protegida no backend.
 
