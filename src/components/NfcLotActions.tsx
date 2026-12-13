@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { BadgeCheck, Check, LoaderCircle, LockKeyhole, Nfc, PackageCheck, ShieldAlert, X } from 'lucide-react'
-import { environmentalData, type Lot } from '../data/mockData'
+import { BadgeCheck, Check, LoaderCircle, LockKeyhole, Nfc, PackageCheck, ShieldAlert, Star, X } from 'lucide-react'
+import { environmentalData, type Lot, type ProducerRating } from '../data/mockData'
 import {
   PASSPORT_DEMO_NOTICE,
   verifyNfcPassport,
@@ -135,6 +135,18 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
     setBusy(false)
   }
 
+  const saveProducerRating = (stars: number) => {
+    if (lot.status !== 'ENTREGUE' || lot.producerRating) return
+    onUpdateLot({
+      ...lot,
+      producerRating: {
+        stars,
+        ratedAt: new Date().toISOString(),
+        ratedBy: lot.confirmadoPor || buyer.trim() || 'Comprador',
+      },
+    })
+  }
+
   return (
     <div className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -198,9 +210,11 @@ export default function NfcLotActions({ lot, onUpdateLot }: Props) {
             <p><b>UID verificado:</b> {lot.tagUid}</p>
             <p>{locationNote}</p>
           </div>
+          <ProducerRatingCard rating={lot.producerRating} onSave={saveProducerRating} />
           <button type="button" onClick={() => setDeliveryOpen(false)} className="min-h-11 w-full rounded-xl bg-navy font-bold text-white">Concluir</button>
         </div> : <div className="space-y-4">
           {lot.status === 'ENTREGUE' && <ReplayMessage deliveredAt={lot.timestampEntrega} />}
+          {lot.status === 'ENTREGUE' && <ProducerRatingCard rating={lot.producerRating} onSave={saveProducerRating} />}
           <div className="rounded-xl bg-canvas p-3 text-xs leading-5 text-slate-600">
             Aproxime a Tag NFC para comparar UID, assinatura HMAC e registro local do lote.
             <span className="mt-1 block font-semibold text-navy">{availability.message}</span>
@@ -253,6 +267,46 @@ function ReplayMessage({ deliveredAt }: { deliveredAt: string | null }) {
   return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
     <div className="flex items-center gap-2 text-sm font-extrabold"><PackageCheck size={18} /> ALREADY_DELIVERED · Reuso detectado</div>
     <p className="mt-2 text-xs leading-5">Alerta de Reuso: este Passaporte Digital já teve recebimento confirmado{deliveredAt ? ` em ${formatDate(deliveredAt)}` : ''}.</p>
+  </div>
+}
+
+function ProducerRatingCard({ rating, onSave }: { rating?: ProducerRating; onSave: (stars: number) => void }) {
+  const [selected, setSelected] = useState(rating?.stars ?? 0)
+  useEffect(() => setSelected(rating?.stars ?? 0), [rating])
+
+  if (rating) {
+    return <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-left">
+      <p className="text-sm font-extrabold text-navy">Avaliação enviada</p>
+      <div className="mt-2 flex items-center gap-1" aria-label={`${rating.stars} de 5 estrelas`}>
+        {Array.from({ length: 5 }, (_, index) => <Star key={index} size={19} className={index < rating.stars ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />)}
+        <b className="ml-1 text-sm text-navy">{rating.stars}/5</b>
+      </div>
+      <p className="mt-2 text-[10px] text-slate-500">Registrada por {rating.ratedBy} · {formatDate(rating.ratedAt)}</p>
+    </div>
+  }
+
+  return <div className="rounded-xl border border-slate-200 bg-white p-4 text-left">
+    <p className="text-sm font-extrabold text-navy">Avalie o pescador ou produtor</p>
+    <p className="mt-1 text-xs text-slate-500">Como foi a experiência com este lote?</p>
+    <div className="mt-3 flex items-center gap-1" role="group" aria-label="Escolha uma avaliação de uma a cinco estrelas">
+      {Array.from({ length: 5 }, (_, index) => {
+        const stars = index + 1
+        return <button
+          key={stars}
+          type="button"
+          onClick={() => setSelected(stars)}
+          aria-label={`${stars} ${stars === 1 ? 'estrela' : 'estrelas'}`}
+          aria-pressed={selected === stars}
+          className="rounded p-1 text-amber-400 transition hover:scale-110 focus:outline-none focus:ring-2 focus:ring-amber-400"
+        ><Star size={27} className={selected >= stars ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} /></button>
+      })}
+    </div>
+    <button
+      type="button"
+      disabled={!selected}
+      onClick={() => onSave(selected)}
+      className="mt-3 min-h-10 rounded-lg bg-navy px-4 text-xs font-bold text-white hover:bg-aqua disabled:cursor-not-allowed disabled:opacity-40"
+    >Enviar avaliação</button>
   </div>
 }
 

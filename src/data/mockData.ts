@@ -1,3 +1,9 @@
+export type ProducerRating = {
+  stars: number
+  ratedAt: string
+  ratedBy: string
+}
+
 export type Lot = {
   id: string
   species: string
@@ -24,6 +30,7 @@ export type Lot = {
   timestampEntrega: string | null
   confirmadoPor: string | null
   deliveryCoordinates?: { latitude: number; longitude: number } | null
+  producerRating?: ProducerRating
 }
 
 const now = new Date()
