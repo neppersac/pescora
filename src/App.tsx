@@ -7,14 +7,22 @@ import {
   ShoppingBasket, Thermometer, Waves, X,
 } from 'lucide-react'
 import { environmentalData, initialLots, surveyData, type Lot } from './data/mockData'
+import NfcLotActions from './components/NfcLotActions'
 
 const STORAGE_KEY = 'sua-mesa-lots-v1'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+type LotSnapshot = Omit<Lot, 'tagUid' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>
+  & Partial<Pick<Lot, 'tagUid' | 'status' | 'timestampOrigem' | 'timestampEntrega' | 'confirmadoPor' | 'deliveryCoordinates'>>
 
 function readLots(): Lot[] {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
-    return stored ? (JSON.parse(stored) as Lot[]) : initialLots
+    if (!stored) return initialLots
+    const parsed: unknown = JSON.parse(stored)
+    if (!Array.isArray(parsed)) throw new TypeError('O armazenamento de lotes não contém uma lista.')
+    const validLots = parsed.filter(isLotSnapshot).map(normalizeLot)
+    if (validLots.length !== parsed.length) console.warn('Alguns lotes locais inválidos foram ignorados.')
+    return validLots
   } catch (error) {
     console.error('Não foi possível ler os lotes salvos; os dados de demonstração serão usados.', error)
     return initialLots
@@ -48,6 +56,9 @@ function App() {
   }, [])
 
   const addLot = (lot: Lot) => setLots((current) => [lot, ...current])
+  const updateLot = (updatedLot: Lot) => setLots((current) => current.some((lot) => lot.id === updatedLot.id)
+    ? current.map((lot) => lot.id === updatedLot.id ? updatedLot : lot)
+    : [updatedLot, ...current])
   const reserveLot = (reservedLot: Lot) => setLots((current) => current.some((lot) => lot.id === reservedLot.id)
     ? current.map((lot) => lot.id === reservedLot.id ? { ...lot, reserved: true } : lot)
     : [{ ...reservedLot, reserved: true }, ...current])
@@ -62,7 +73,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Home lots={lots} />} />
           <Route path="/novo-lote" element={<NewLot onCreate={addLot} />} />
-          <Route path="/lote/:id" element={<PublicSeal lots={lots} onReserve={reserveLot} />} />
+          <Route path="/lote/:id" element={<PublicSeal lots={lots} onReserve={reserveLot} onUpdateLot={updateLot} />} />
           <Route path="/estatisticas" element={<Statistics lots={lots} onReset={reset} />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -208,6 +219,8 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
       ...coords, waterStatus: isItaipu ? 'Excelente / Mar Aberto' : 'Monitoramento OK',
       conservation: form.conservation, temperature: form.temperature, price: Number(form.price),
       marketPrice: Number(form.price) * 0.78, landedAt: new Date().toISOString(), reserved: false, hash: makeHash(id),
+      tagUid: null, status: 'COLETADO', timestampOrigem: new Date().toISOString(),
+      timestampEntrega: null, confirmadoPor: null,
     }
     onCreate(lot)
     navigate(`/lote/${encodeURIComponent(id)}`)
@@ -244,12 +257,12 @@ function NewLot({ onCreate }: { onCreate: (lot: Lot) => void }) {
   </section>
 }
 
-function PublicSeal({ lots, onReserve }: { lots: Lot[]; onReserve: (lot: Lot) => void }) {
+function PublicSeal({ lots, onReserve, onUpdateLot }: { lots: Lot[]; onReserve: (lot: Lot) => void; onUpdateLot: (lot: Lot) => void }) {
   const { id = '' } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const snapshot = parseLotSnapshot(location.search)
-  const lot = snapshot ?? lots.find((item) => item.id === decodeURIComponent(id))
+  const lot = lots.find((item) => item.id === decodeURIComponent(id)) ?? snapshot
   const [notice, setNotice] = useState('')
   const [contactOpen, setContactOpen] = useState(false)
   const [interested, setInterested] = useState(false)
@@ -293,6 +306,7 @@ function PublicSeal({ lots, onReserve }: { lots: Lot[]; onReserve: (lot: Lot) =>
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3"><div><span className="block text-slate-500">Temp. da água</span><b>{environmentalData.waterTemperature}</b></div><div><span className="block text-slate-500">Salinidade</span><b>{environmentalData.salinity}</b></div><div className="col-span-2 sm:col-span-1"><span className="block text-slate-500">Status sanitário</span><b className="text-emerald-700">{environmentalData.sanitaryStatus}</b></div></div>
           <p className="mt-3 text-[10px] leading-4 text-slate-500">{environmentalData.note}</p>
         </div>
+        <NfcLotActions lot={lot} onUpdateLot={onUpdateLot} />
         <div className="map-grid relative flex min-h-44 items-center justify-center overflow-hidden rounded-2xl border border-teal-100 p-5">
           <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-cyan-100/70" />
           <div className="relative rounded-xl border border-white bg-white/95 p-3 text-center shadow-lg"><MapPin className="mx-auto mb-1 text-red-500" size={24} /><b className="block text-xs text-navy">{lot.locationName}</b><span className="font-mono text-[10px] text-slate-500">{lot.latitude.toFixed(4)}, {lot.longitude.toFixed(4)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${lot.latitude}&mlon=${lot.longitude}#map=14/${lot.latitude}/${lot.longitude}`} className="mt-2 block text-[10px] font-bold text-aqua">Abrir mapa ↗</a></div>
@@ -402,14 +416,14 @@ function parseLotSnapshot(search: string): Lot | undefined {
   if (!encoded) return undefined
   try {
     const candidate: unknown = JSON.parse(encoded)
-    return isLotSnapshot(candidate) ? candidate : undefined
+    return isLotSnapshot(candidate) ? normalizeLot(candidate) : undefined
   } catch (error) {
     console.error('Snapshot inválido no link do selo:', error)
     return undefined
   }
 }
 
-function isLotSnapshot(value: unknown): value is Lot {
+function isLotSnapshot(value: unknown): value is LotSnapshot {
   if (!value || typeof value !== 'object') return false
   const lot = value as Record<string, unknown>
   const requiredStrings = ['id', 'species', 'producer', 'locationName', 'waterStatus', 'conservation', 'temperature', 'landedAt', 'hash']
@@ -418,6 +432,31 @@ function isLotSnapshot(value: unknown): value is Lot {
     && ['weight', 'latitude', 'longitude', 'price', 'marketPrice'].every((key) => typeof lot[key] === 'number' && Number.isFinite(lot[key]))
     && typeof lot.reserved === 'boolean'
     && (lot.scientificName === undefined || typeof lot.scientificName === 'string')
+    && (lot.tagUid === undefined || lot.tagUid === null || typeof lot.tagUid === 'string')
+    && (lot.status === undefined || lot.status === 'COLETADO' || lot.status === 'EM_TRANSITO' || lot.status === 'ENTREGUE')
+    && (lot.timestampOrigem === undefined || typeof lot.timestampOrigem === 'string')
+    && (lot.timestampEntrega === undefined || lot.timestampEntrega === null || typeof lot.timestampEntrega === 'string')
+    && (lot.confirmadoPor === undefined || lot.confirmadoPor === null || typeof lot.confirmadoPor === 'string')
+    && (lot.deliveryCoordinates === undefined || lot.deliveryCoordinates === null || isCoordinates(lot.deliveryCoordinates))
+}
+
+function isCoordinates(value: unknown): value is { latitude: number; longitude: number } {
+  if (!value || typeof value !== 'object') return false
+  const coordinates = value as Record<string, unknown>
+  return typeof coordinates.latitude === 'number' && Number.isFinite(coordinates.latitude)
+    && typeof coordinates.longitude === 'number' && Number.isFinite(coordinates.longitude)
+}
+
+function normalizeLot(lot: LotSnapshot): Lot {
+  return {
+    ...lot,
+    tagUid: lot.tagUid ?? null,
+    status: lot.status ?? 'COLETADO',
+    timestampOrigem: lot.timestampOrigem ?? lot.landedAt,
+    timestampEntrega: lot.timestampEntrega ?? null,
+    confirmadoPor: lot.confirmadoPor ?? null,
+    deliveryCoordinates: lot.deliveryCoordinates ?? null,
+  }
 }
 
 export default App
